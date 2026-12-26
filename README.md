@@ -17,7 +17,7 @@ Ohne Schlüssel speichert die App nur auf dem Gerät.
 
 ## Dateien
 - `index.html` Aufbau und Gestaltung, `app.js` Oberfläche, `daten.js` Inhalte, `drei.js` 3D-Ansicht, `sync.js` Abgleich
-- `laender.json` Ländergrenzen (Natural Earth), `m/` Modelle, `lib/` three.js 0.170 (MIT), meshoptimizer (MIT), Schrift Rubik (OFL)
-- `sw.js` Start ohne Netz. Bei jeder Änderung `APP` hochzählen.
+- `laender.json` Ländergrenzen (Natural Earth), `m/` Modelle, `lib/` three.js 0.170 (MIT), meshoptimizer (MIT)
+- `sw.js` startet immer aus dem gespeicherten Stand. Bei jeder Änderung `APP` hochzählen, sonst kommt sie nie an.
 
 Regeln und Preise: Stand Dezember 2026, ohne Gewähr. Die Modelle zeigen den üblichen Aufbau. Es gelten Schilder, Behörden und die Anleitungen der Hersteller.

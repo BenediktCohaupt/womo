@@ -13,11 +13,11 @@ const Sync=(()=>{
  /* Zustand <-> flache Einträge */
  const ord=x=>Array.isArray(x)?x.map(ord):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,ord(x[k])])):x;
  function flach(s){const f={};for(const l in s.hak)for(const k in s.hak[l])f['hak/'+l+'/'+k]='1';for(const m of MAPS)for(const k in s[m])f[m+'/'+k]=JSON.stringify(ord(s[m][k]));for(const k of TEILE1)f[k]=JSON.stringify(ord(s[k]));return f}
- function tief(f){const s={v:1,hak:{}};for(const[p,v]of Object.entries(f)){const i=p.indexOf('/');if(i<0){s[p]=JSON.parse(v);continue}const m=p.slice(0,i),k=p.slice(i+1);if(m==='hak'){const j=k.indexOf('/');(s.hak[k.slice(0,j)]||(s.hak[k.slice(0,j)]={}))[k.slice(j+1)]=1}else(s[m]||(s[m]={}))[k]=JSON.parse(v)}return s}
+ function tief(f){const s={v:1,hak:Object.create(null)};for(const[p,v]of Object.entries(f)){const i=p.indexOf('/');if(i<0){s[p]=JSON.parse(v);continue}const m=p.slice(0,i),k=p.slice(i+1);if(m==='hak'){const j=k.indexOf('/');(s.hak[k.slice(0,j)]||(s.hak[k.slice(0,j)]={}))[k.slice(j+1)]=1}else(s[m]||(s[m]={}))[k]=JSON.parse(v)}return s}
  const leer=()=>flach(cleanS({}));
  const offen=()=>{const a=flach(S);return Object.keys({...a,...basis}).filter(k=>a[k]!==basis[k])};
  function misch(remote){const r=flach(cleanS(remote)),a=flach(S),n={...r};for(const k of offen())a[k]===undefined?delete n[k]:n[k]=a[k];
-  const cl=S.cl;S=cleanS(tief(n));S.cl=cl;setzBasis(r);LS.set('state',S);
+  const cl=S.cl,neu=cleanS(tief(n)),b=flach(neu),gleich=Object.keys({...a,...b}).every(k=>a[k]===b[k]);setzBasis(r);if(gleich)return;S=neu;S.cl=cl;LS.set('state',S);
   /* offene Eingaben nicht unter den Fingern neu zeichnen */
   const e=document.activeElement;if(!sheet&&!(e&&/INPUT|TEXTAREA|SELECT/.test(e.tagName)))draw();else{head();spaet=true}}
  const setzBasis=b=>{basis=b;LS.set('basis',b)};
@@ -46,7 +46,7 @@ const Sync=(()=>{
   if(offen().length)throw new Error('zu viele gleichzeitige Änderungen')}
  const nach=fn=>kette=kette.then(async()=>{if(!an())return;try{await fn();ui('ok','Abgeglichen')}catch(e){ui('err','Nicht abgeglichen: '+e.message)}});
  return{
-  an,stand:()=>zust,cfg:()=>({user:C.user,repo:C.repo}),
+  an,flach,tief,stand:()=>zust,cfg:()=>({user:C.user,repo:C.repo}),
   melde(){if(!an()||!offen().length)return;ui('busy','Wird gleich abgeglichen');clearTimeout(timer);timer=setTimeout(()=>nach(()=>sha?schreib():lies().then(d=>{if(d)misch(d);return schreib()})),1500)},
   hole(neu){if(!an())return;ui('busy','Wird abgeglichen');return nach(async()=>{if(neu)await zweig();sha=null;const d=await lies();if(d)misch(d);await schreib()})},
   verbinde(user,repo,tok){tok=tok||C.tok;if(!okUser(user))return'Prüfe den Benutzernamen.';if(!okRepo(repo))return'Prüfe den Namen des Repositorys.';if(!okTok(tok))return'Der Schlüssel beginnt mit github_pat_.';

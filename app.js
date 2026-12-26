@@ -17,11 +17,11 @@ const teil=id=>TEILE.find(t=>t.id===id);
 /* ---------- Zustand: nur bekannte Felder, begrenzt ---------- */
 const ZUL=[['mit','Mitfahrer (ohne Fahrer)','kg'],['wasser','Frischwasser über 20 l','l'],['gas','Zweite Gasflasche','kg'],['rad','Fahrräder und Träger','kg'],['gep','Kleidung und Ausrüstung','kg'],['vor','Lebensmittel und Getränke','kg'],['extra','Nachgerüstet: Markise, Solar, Batterie','kg']];
 const FRIST=[['hu','Hauptuntersuchung (HU)','Über 3,5 t ab dem 7. Jahr jährlich'],['gasp','Gasprüfung G 607','Alle 2 Jahre Pflicht'],['schl','Gasschlauch und Regler tauschen','10 Jahre ab Herstelldatum'],['dicht','Dichtigkeitsprüfung Aufbau','Meist jährlich, Bedingung der Garantie'],['rei','Reifen tauschen','Spätestens nach 8 Jahren'],['serv','Ford-Service','Nach Serviceheft']];
-const okId=k=>/^[a-z0-9_]{1,30}$/i.test(k);
+const okId=k=>/^[a-z0-9_]{1,30}$/i.test(k)&&!/^__|^constructor$|^prototype$/.test(k);
 function cleanPt(p){if(!Array.isArray(p))return null;const a=+p[1],o=+p[2];return Number.isFinite(a)&&Number.isFinite(o)&&a>=30&&a<=72&&o>=-12&&o<=32?[str(p[0],60),a,o]:null}
 function cleanS(s){
  const o={v:1,cl:'abfahrt',hak:{},eig:{},aus:{},notiz:{},fav:{},pl:{},frist:{},zul:{},fz:{zgg:4100,leer:0},start:null,reise:{pts:[],l:[],km:{}}};
- if(!s||typeof s!=='object')return o;const ob=x=>x&&typeof x==='object'&&!Array.isArray(x)?x:{};
+ if(!s||typeof s!=='object'||Array.isArray(s))s={};const ob=x=>x&&typeof x==='object'&&!Array.isArray(x)?x:{};
  if(CHECK[s.cl])o.cl=s.cl;
  for(const l in CHECK){o.hak[l]={};for(const k of Object.keys(ob(ob(s.hak)[l])).slice(0,400))if(okId(k))o.hak[l][k]=1}
  for(const[k,x]of Object.entries(ob(s.eig)).slice(0,300))if(okId(k)&&x&&CHECK[x.l]&&str(x.t,120).trim())o.eig[k]={l:x.l,t:str(x.t,120)};
@@ -39,13 +39,14 @@ function cleanS(s){
  return o;
 }
 let S=cleanS(LS.get('state',{}));
-function save(){LS.set('state',S);head();Sync.melde();if(!lsOk&&!save.w){save.w=1;toast('Dieser Browser speichert nicht. Sichere deine Daten unter Optionen.')}}
+function save(){LS.set('state',S);head();Sync.melde();if(lsOk)save.w=0;else if(!save.w){save.w=1;toast('Speichern klappt gerade nicht. Kopiere die Sicherung unter Optionen.')}}
 const uid=()=>'e'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 
 /* ---------- Toast ---------- */
 let tt;function toast(m){toastAct(m)}
-function toastAct(m,b,fn){const t=$('#toast');t.innerHTML=`<span>${esc(m)}</span>${b?`<button>${esc(b)}</button>`:''}`;if(b)$('button',t).onclick=()=>{t.classList.remove('on');fn()};t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),b?6000:3200)}
-function undo(m,fn){const alt=JSON.stringify(S);fn();save();draw();toastAct(m,'Rückgängig',()=>{S=cleanS(JSON.parse(alt));save();draw()})}
+function toastAct(m,b,fn){const t=$('#toast');t.innerHTML=`<span>${esc(m)}</span>${b?`<button>${esc(b)}</button>`:''}`;if(b)$('button',t).onclick=()=>{t.classList.remove('on');fn()};t.classList.add('on');t.onclick=()=>t.classList.remove('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),b?7000:3200)}
+/* nimmt nur die eigene Änderung zurück: Was inzwischen von einem anderen Gerät kam, bleibt */
+function undo(m,fn){const v=Sync.flach(S);fn();S=cleanS(S);const n=Sync.flach(S);save();draw();toastAct(m,'Rückgängig',()=>{const f=Sync.flach(S),cl=S.cl;for(const k of Object.keys({...v,...n}))if(v[k]!==n[k])v[k]===undefined?delete f[k]:f[k]=v[k];S=cleanS(Sync.tief(f));S.cl=cl;save();draw()})}
 function hold(b,fn){let t;const up=()=>{clearTimeout(t);b.classList.remove('down')};
  b.addEventListener('pointerdown',()=>{b.classList.add('down');t=setTimeout(()=>{up();fn()},1000)});
  ['pointerup','pointerleave','pointercancel'].forEach(e=>b.addEventListener(e,up));
@@ -58,11 +59,12 @@ function openLayer(title,sub,render){
  const L={el,close:()=>el.remove(),draw(){const y=el.scrollTop;el.innerHTML=`<div class="lh"><button class="ib sq" data-back aria-label="Zurück">${ic('b')}</button><h2>${esc(title)}${sub?`<small>${esc(sub)}</small>`:''}</h2></div><div class="in" style="max-width:760px;margin:0 auto"></div>`;render($('.in',el),L);el.scrollTop=y}};
  layers.push(L);L.draw();return L}
 function openSheet(title,html,init){
- closeSheet(true);const el=document.createElement('div');el.className='sh';
- el.innerHTML=`<div class="pn" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="hd"><h2>${esc(title)}</h2><button class="ib sq" data-x aria-label="Schließen">${ic('x')}</button></div>${html}</div>`;
+ const vor=document.activeElement;closeSheet(true);$$('.sh').forEach(x=>x.remove());const el=document.createElement('div');el.className='sh';el.vor=vor;
+ el.innerHTML=`<div class="pn" tabindex="-1" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="hd"><h2>${esc(title)}</h2><button class="ib sq xb" data-x aria-label="Schließen">${ic('x')}</button></div>${html}</div>`;
  el.addEventListener('click',e=>{if(e.target===el||e.target.closest('[data-x]'))closeSheet()});
- document.body.append(el);sheet=el;el.offsetWidth;el.classList.add('on');init&&init(el);return el}
-function closeSheet(now){const e=sheet;if(!e)return;sheet=null;e.classList.remove('on');now?e.remove():setTimeout(()=>e.remove(),240)}
+ document.body.append(el);sheet=el;el.offsetWidth;el.classList.add('on');GRUND.forEach(x=>x.inert=true);$('.pn',el).focus({preventScroll:true});init&&init(el);return el}
+const GRUND=[$('header.top'),stage,$('#nav')];
+function closeSheet(now){const e=sheet;if(!e)return;sheet=null;e.classList.remove('on');e.inert=true;e.addEventListener('click',x=>x.stopImmediatePropagation(),true);GRUND.forEach(x=>x.inert=false);if(e.vor&&e.vor.isConnected)e.vor.focus({preventScroll:true});now?e.remove():setTimeout(()=>e.remove(),240)}
 function goBack(){if(sheet){closeSheet();return true}const L=layers.pop();if(L){L.close();layers.length?layers.at(-1).draw&&layers.at(-1).draw():draw();return true}return false}
 function closeAll(){closeSheet(true);while(layers.length)layers.pop().close()}
 document.addEventListener('click',e=>{if(e.target.closest('[data-back]'))goBack()});
@@ -73,7 +75,7 @@ addEventListener('touchend',e=>{if(sx===null)return;const t=e.changedTouches[0];
 
 /* ---------- Tabs ---------- */
 let tab='Womo';const V={Abf:vAbf,Rou:vRou,Womo:vWomo,Pla:vPla,Opt:vOpt};
-function glide(){const b=$(`.tb[data-t=${tab}]`),i=$('#tbi');i.style.opacity=tab==='Womo'?0:1;i.style.transform=`translateX(${b.offsetLeft+b.offsetWidth/2-17}px)`}
+function glide(){const b=$(`.tb[data-t=${tab}]`),i=$('#tbi'),n=$('#nav');i.style.opacity=tab==='Womo'?0:1;i.style.setProperty('--l',b.offsetLeft+2+'px');i.style.setProperty('--r',n.clientWidth-b.offsetLeft-b.offsetWidth+2+'px')}
 function go(t){const same=t===tab;closeAll();tab=t;for(const k in V)V[k].hidden=k!==t;$$('.tb').forEach(b=>b.dataset.t===t?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));if(same)V[t].scrollTop=0;draw();glide();window.W3&&W3.main(t==='Womo')}
 $('#nav').addEventListener('click',e=>{const b=e.target.closest('.tb');if(b)go(b.dataset.t)});
 const DR={Abf:()=>dAbf(),Rou:()=>dRou(),Womo:()=>dWomo(),Pla:()=>dPla(),Opt:()=>dOpt()};
@@ -90,7 +92,7 @@ function tage(d){const h=new Date();h.setHours(0,0,0,0);return Math.round((new D
 const inT=n=>n<0?`${-n} Tage drüber`:n===0?'heute':n===1?'morgen':n<60?`in ${n} Tagen`:`in ${Math.round(n/30.4)} Monaten`;
 function maut(){let s=0;for(const c of S.reise.l)s+=(S.reise.km[c]||0)*LAND[c].r/100;return s}
 function head(){
- const[a,b]=stand(S.cl);$('#pbN').textContent=CHECK[S.cl].n;$('#pbT').textContent=`${a} von ${b}`;$('#pbI').style.width=(b?100*a/b:0)+'%';$('#pbx').classList.toggle('full',a===b);
+ const[a,b]=stand(S.cl);$('#pbN').textContent=CHECK[S.cl].n;$('#pbT').textContent=`${a} von ${b}`;$('#pbP').textContent=(b?Math.round(100*a/b):0)+' %';$('#pbI').style.width=(b?100*a/b:0)+'%';$('.pbx').classList.toggle('full',a===b&&b>0);
  const r=rest(),g=$('#tGewV');$('#tGew small').textContent=r===null?'Gesamtgewicht':r<0?'Überladen um':'Zuladung frei';g.textContent=nf.format(r===null?S.fz.zgg:Math.abs(r))+' kg';g.className='num '+(r===null?'':r<0?'bad':'good');
  const f=Object.entries(S.frist).map(([k,d])=>[FRIST.find(x=>x[0]===k),tage(d)]).sort((x,y)=>x[1]-y[1])[0];
  $('#tFriK').textContent=f?({hu:'HU',gasp:'Gasprüfung',schl:'Gasschlauch',dicht:'Dichtigkeit',rei:'Reifen',serv:'Service'})[f[0][0]]:'Nächste Frist';const e=$('#tFriV');e.textContent=f?inT(f[1]):'Eintragen';e.className=f&&f[1]<30?'bad':'';
@@ -105,8 +107,8 @@ const ext=(u,t,c='ib')=>`<a class="${c}" href="${esc(u)}" target="_blank" rel="n
 /* ---------- Abfahrt ---------- */
 function dAbf(){
  const l=S.cl,g=items(l),[a,b]=stand(l);
- vAbf.innerHTML=`<div class="in">${seg(Object.entries(CHECK).map(([k,c])=>[k,c.n]),l)}
- ${a===b&&b?`<div class="box pad" style="margin-top:12px;border-color:#2c6b48"><b style="font-weight:700">Alles erledigt.</b><div class="hint">${l==='abfahrt'?'Gute Fahrt. Nach 20 km kurz anhalten und Fahrräder, Klappen und Reifen ansehen.':'Diese Liste ist fertig.'}</div></div>`:''}
+ vAbf.innerHTML=`<div class="in breit">${seg(Object.entries(CHECK).map(([k,c])=>[k,c.n]),l)}
+ ${a===b&&b?`<div class="box pad done" style="margin-top:12px"><b>Alles erledigt.</b><div class="hint">${l==='abfahrt'?'Gute Fahrt. Nach 20 km kurz anhalten und Fahrräder, Klappen und Reifen ansehen.':'Diese Liste ist fertig.'}</div></div>`:''}
  <div class="two">${g.map(([n,i])=>`<div><h3 class="g">${esc(n)}<span class="num">${i.filter(x=>S.hak[l][x[0]]).length} von ${i.length}</span></h3><div class="box">${i.map(x=>`<div class="ck${S.hak[l][x[0]]?' on':''}"><button class="m" data-h="${x[0]}" role="checkbox" aria-checked="${!!S.hak[l][x[0]]}"><span class="bx">${ic('c')}</span><span><b>${esc(x[1])}${x[4]&&!S.hak[l][x[0]]?'&nbsp;<span class="imp" aria-label="wichtig">!</span>':''}</b>${x[2]&&!S.hak[l][x[0]]?`<small>${esc(x[2])}</small>`:''}</span></button><button class="go" data-i="${x[0]}" aria-label="Mehr zu: ${esc(x[1])}">${ic(x[3]?'r':'i')}</button></div>`).join('')}</div></div>`).join('')}</div>
  <div class="btns"><button class="ib" id="abN">${ic('p')}Eigener Punkt</button><button class="ib" id="abR">Neu beginnen</button></div>
  ${Object.keys(S.aus).length?`<button class="ib w" id="abA" style="margin-top:8px">Ausgeblendete zeigen (${Object.keys(S.aus).length})</button>`:''}</div>`;
@@ -122,7 +124,7 @@ function shPunkt(it){openSheet(it[1],`${it[2]?`<p class="hint" style="font-size:
 let GEO=null,geoP=null;
 function geo(){return geoP||(geoP=fetch('laender.json').then(r=>r.json()).then(j=>GEO=j).catch(()=>{geoP=null}))}
 const my=a=>Math.log(Math.tan(Math.PI/4+a*Math.PI/360))*180/Math.PI;
-function karte(pts,codes,asp=.72){
+function karte(pts,codes,asp=innerWidth>=900?.42:.72){
  if(!GEO)return'<div class="map" style="aspect-ratio:1.4"></div>';
  let X=pts.map(p=>p[2]),Y=pts.map(p=>my(p[1]));if(!X.length){X=[-9,24];Y=[my(38),my(61)]}
  let x0=Math.min(...X),x1=Math.max(...X),y0=Math.min(...Y),y1=Math.max(...Y);const cx=(x0+x1)/2,cy=(y0+y1)/2;
@@ -131,11 +133,16 @@ function karte(pts,codes,asp=.72){
  let s='';for(const c in GEO)for(const r of GEO[c]){let d='',mn=1e9,mx=-1e9,ny=1e9,xy=-1e9;for(let i=0;i<r.length;i+=2){const a=px(r[i]),b=py(r[i+1]);if(a<mn)mn=a;if(a>mx)mx=a;if(b<ny)ny=b;if(b>xy)xy=b;d+=(i?'L':'M')+a.toFixed(1)+' '+b.toFixed(1)}if(mx<0||mn>1000||xy<0||ny>H)continue;s+=`<path class="l${codes.includes(c)?' on':''}" d="${d}Z"/>`}
  const P=pts.map(p=>[px(p[2]),py(p[1]),p[0]]),lb=[];
  for(const p of P){let up=true;for(const q of lb)if(Math.abs(q[0]-p[0])<190&&Math.abs(q[1]-p[1])<70)up=!q[2];lb.push([p[0],p[1],up])}
- return`<div class="map"><svg viewBox="0 0 1000 ${H}" role="img" aria-label="Karte der Strecke">${s}<polyline points="${P.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ')}"/></svg>${P.map((p,i)=>`<i class="dot" style="left:${p[0]/10}%;top:${100*p[1]/H}%"></i><span class="lb" style="left:${Math.min(88,Math.max(12,p[0]/10))}%;top:${100*p[1]/H}%;${lb[i][2]?'':'transform:translate(-50%,45%)'}">${esc(p[2])}</span>`).join('')}</div>`}
+ /* Namen am Rand so weit einrücken, dass sie ganz lesbar bleiben */
+ const br=Math.min(760,innerWidth-24),rand=p=>{const h=(p[2].length*3.7+10)/br*100;return Math.min(100-h,Math.max(h,p[0]/10))};
+ return`<div class="map"><svg viewBox="0 0 1000 ${H}" role="img" aria-label="Karte der Strecke">${s}<polyline points="${P.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ')}"/></svg>${P.map((p,i)=>`<i class="dot" style="left:${p[0]/10}%;top:${100*p[1]/H}%"></i><span class="lb" style="left:${rand(p)}%;top:${100*p[1]/H}%;${lb[i][2]?'':'transform:translate(-50%,45%)'}">${esc(p[2])}</span>`).join('')}</div>`}
 function inPoly(o,a,r){let c=false;for(let i=0,j=r.length-2;i<r.length;j=i,i+=2)if((r[i+1]>a)!==(r[j+1]>a)&&o<(r[j]-r[i])*(a-r[i+1])/(r[j+1]-r[i+1])+r[i])c=!c;return c}
 function landAn(a,o){for(const c in GEO)for(const r of GEO[c])if(inPoly(o,a,r))return c;return null}
 function laender(pts){if(!GEO||!pts.length)return[];const n={},ord=[];const add=(a,o)=>{const c=landAn(a,o);if(c&&LAND[c]){if(!n[c]){n[c]=0;ord.push(c)}n[c]++}};
  pts.forEach((p,i)=>{add(p[1],p[2]);const c=landAn(p[1],p[2]);if(c&&LAND[c])n[c]+=5;const q=pts[i+1];if(q)for(let k=1;k<40;k++)add(p[1]+(q[1]-p[1])*k/40,p[2]+(q[2]-p[2])*k/40)});return ord.filter(c=>n[c]>1)}
+/* neue Länderliste: Strecke neu bestimmen, von Hand an- und abgewählte Länder behalten */
+function abgleichL(vor){const a=laender(vor),b=laender(S.reise.pts),l=S.reise.l;return[...b.filter(c=>l.includes(c)||!a.includes(c)),...l.filter(c=>!a.includes(c)&&!b.includes(c))]}
+async function laenderNeu(vor){save();draw();await geo();if(!GEO){toast('Länder konnten nicht erkannt werden. Wähle sie von Hand.');return}S.reise.l=abgleichL(vor);save();draw()}
 const lkwUrl=p=>'https://valhalla.openstreetmap.de/directions?profile=truck&wps='+p.map(x=>x[2]+','+x[1]).join(',');
 const gUrl=(p,o)=>{const q=x=>encodeURIComponent(x[1]+','+x[2]);return`https://www.google.com/maps/dir/?api=1&travelmode=driving${o?'&origin='+q(p[0]):''}&destination=${q(p.at(-1))}`+(()=>{const m=p.slice(o?1:0,-1).slice(0,9);return m.length?'&waypoints='+m.map(q).join('%7C'):''})()};
 const mitStart=p=>S.start?[S.start,...p]:p;
@@ -171,12 +178,11 @@ function dReise(r){
  <h3 class="g">Länder auf der Strecke</h3><p class="hint" style="margin:-2px 0 8px">Aus der Luftlinie geschätzt. Bitte anpassen, wenn du anders fährst.</p>
  <div class="chips">${Object.entries(LAND).map(([c,x])=>`<button class="chip" data-c="${c}" aria-pressed="${R.l.includes(c)}">${x.n}</button>`).join('')}</div>
  ${R.l.length?`<h3 class="g">Maut und Regeln</h3><div class="box">${R.l.map(c=>`<button class="li" data-l="${c}"><span class="t"><b>${LAND[c].n}</b><small>${esc(kurzM(c))}</small></span>${ic('r')}</button>`).join('')}</div>`:''}
- ${R.l.some(c=>LAND[c].r)?`<h3 class="g">Maut schätzen</h3><div class="box pad">${R.l.filter(c=>LAND[c].r).map(c=>`<label class="f" for="km${c}" style="margin-top:${c===R.l.filter(q=>LAND[q].r)[0]?0:12}px">${LAND[c].n}: Autobahn-km, hin und zurück</label><input id="km${c}" data-km="${c}" inputmode="numeric" maxlength="4" value="${R.km[c]||''}" placeholder="0">`).join('')}<div class="kv" style="padding:12px 0 0;border:0;font-size:16px"><span>Ungefähr</span><b class="num" id="mS" style="font-weight:700">${nf.format(Math.round(m))} €</b></div><p class="hint">Ohne Tunnel, Pässe, Brücken und Schweizer Abgabe.</p></div>`:''}
+ ${R.l.some(c=>LAND[c].r)?`<h3 class="g">Maut schätzen</h3><div class="box pad">${R.l.filter(c=>LAND[c].r).map(c=>`<label class="f" for="km${c}" style="margin-top:${c===R.l.filter(q=>LAND[q].r)[0]?0:12}px">${LAND[c].n}: Autobahn-km, hin und zurück</label><input id="km${c}" data-km="${c}" inputmode="numeric" maxlength="4" value="${R.km[c]||''}" placeholder="0">`).join('')}<div class="kv" style="padding:14px 0 4px;font-size:16px"><span>Ungefähr</span><b class="num" id="mS" style="font-weight:700">${nf.format(Math.round(m))} €</b></div><p class="hint">Ohne Tunnel, Pässe, Brücken und Schweizer Abgabe.</p></div>`:''}
  ${R.pts.length||R.l.length?'<button class="ib w" id="rX" style="margin-top:12px">Reise leeren</button>':''}`;
- const neu=()=>{R.l=laender(R.pts)};
- $('#rA',r).onclick=()=>shOrt('Ort hinzufügen',p=>{R.pts.push(p);neu();save();draw()});
- $$('[data-rm]',r).forEach(b=>b.onclick=()=>undo('Ort entfernt',()=>{S.reise.pts.splice(+b.dataset.rm,1);S.reise.l=laender(S.reise.pts)}));
- $$('[data-up]',r).forEach(b=>b.onclick=()=>{const i=+b.dataset.up;[R.pts[i-1],R.pts[i]]=[R.pts[i],R.pts[i-1]];save();draw()});
+ $('#rA',r).onclick=()=>shOrt('Ort hinzufügen',p=>{const v=[...S.reise.pts];S.reise.pts.push(p);laenderNeu(v)});
+ $$('[data-rm]',r).forEach(b=>b.onclick=()=>undo('Ort entfernt',()=>{const v=[...S.reise.pts];S.reise.pts.splice(+b.dataset.rm,1);if(GEO)S.reise.l=abgleichL(v)}));
+ $$('[data-up]',r).forEach(b=>b.onclick=()=>{const i=+b.dataset.up;const v=[...R.pts];[R.pts[i-1],R.pts[i]]=[R.pts[i],R.pts[i-1]];laenderNeu(v)});
  $$('[data-c]',r).forEach(b=>b.onclick=()=>{const c=b.dataset.c;R.l=R.l.includes(c)?R.l.filter(x=>x!==c):[...R.l,c];save();const y=vRou.scrollTop;draw();vRou.scrollTop=y});
  $$('[data-l]',r).forEach(b=>b.onclick=()=>openLand(b.dataset.l));
  $$('[data-km]',r).forEach(b=>b.oninput=()=>{b.value=b.value.replace(/\D/g,'');S.reise.km[b.dataset.km]=int(b.value,0,9999);save();$('#mS').textContent=nf.format(Math.round(maut()))+' €'});
@@ -223,7 +229,7 @@ function shPlatz(p){const f=S.fav[p.k];openSheet(p.n,`<div class="box">${[['Land
  const n=$('#pN');if(n)n.oninput=()=>{S.fav[p.k]={no:n.value.slice(0,500)};save()}})}
 function shPlEdit(k,c){const p=k?S.pl[k]:{n:'',l:c||'DE',o:'',no:'',st:0};let st=p.st;
  openSheet(k?'Platz bearbeiten':'Eigener Platz',`<label class="f" for="eN">Name</label><input id="eN" maxlength="80" autocomplete="off" value="${esc(p.n)}"><label class="f" for="eO">Ort oder Adresse</label><input id="eO" maxlength="80" autocomplete="off" value="${esc(p.o)}"><label class="f" for="eL">Land</label><select id="eL">${Object.entries(LAND).map(([q,x])=>`<option value="${q}"${q===p.l?' selected':''}>${x.n}</option>`).join('')}</select><label class="f">Bewertung</label><div class="row" id="eS" style="display:flex;gap:2px"></div><label class="f" for="eT">Notiz</label><textarea id="eT" maxlength="500" placeholder="Preis, Strom, Zufahrt, Gewichtsgrenze">${esc(p.no)}</textarea><button class="ib acc w" id="eK" style="margin-top:12px">Speichern</button>${k?'<button class="ib red w hold" id="eX" style="margin-top:8px"><span>Halten zum Löschen</span></button>':''}`,()=>{
- const s=()=>{$('#eS').innerHTML=[1,2,3,4,5].map(i=>`<button class="ib sq" style="border:0;background:none;font-size:26px;color:${i<=st?'var(--acc)':'#4a505e'}" data-i="${i}" aria-label="${i} von 5 Sternen">★</button>`).join('');$$('[data-i]',$('#eS')).forEach(b=>b.onclick=()=>{st=st===+b.dataset.i?0:+b.dataset.i;s()})};s();
+ const s=()=>{$('#eS').innerHTML=[1,2,3,4,5].map(i=>`<button class="ib sq" style="border:0;background:none;font-size:26px;color:${i<=st?'var(--acc)':'var(--mute)'}" data-i="${i}" aria-label="${i} von 5 Sternen">${i<=st?'★':'☆'}</button>`).join('');$$('[data-i]',$('#eS')).forEach(b=>b.onclick=()=>{st=st===+b.dataset.i?0:+b.dataset.i;s()})};s();
  $('#eK').onclick=()=>{const n=$('#eN').value.trim();if(!n){$('#eN').focus();toast('Der Name fehlt noch');return}S.pl[k||uid()]={n,o:$('#eO').value.trim(),l:$('#eL').value,no:$('#eT').value.trim(),st};save();closeSheet();draw();toast('Platz gespeichert')};
  if(k)hold($('#eX'),()=>{closeSheet();undo('Platz gelöscht',()=>delete S.pl[k])})})}
 
@@ -259,6 +265,9 @@ function openDet(id,from,mode){
  layers.push({el,det:1,close(){window.W3&&W3.end();el.remove();window.W3&&W3.main(tab==='Womo')}});
  el.pick=pick;window.W3?W3.detail(t,el):W3q=()=>W3.detail(t,el)}
 let W3q=null;
+/* Ersatz, wenn das Gerät kein 3D kann oder die Datei nicht lädt: Anleitungen bleiben nutzbar */
+function kein3D(){const t='Das 3D-Modell läuft auf diesem Gerät gerade nicht.';$('#wload').hidden=false;$('#wload').innerHTML=t+'<br>Alle Anleitungen findest du unter „Alle Bauteile“.';const n=()=>{};
+ window.W3={view:n,size:n,focus:n,end:n,main:n,detail(_,el){$('.load',el).textContent=t+' Die Anleitung steht darunter.'}};if(W3q){W3q();W3q=null}}
 
 /* ---------- Gewicht, Fristen ---------- */
 function shGew(){const c=()=>{const r=rest();return r===null?'<b>Leergewicht fehlt</b>':`<b class="num" style="font-size:26px;font-weight:800;color:${r<0?'var(--red)':'var(--ok)'}">${nf.format(Math.abs(r))} kg ${r<0?'zu viel':'frei'}</b>`};
@@ -301,6 +310,7 @@ function shSync(){const c=Sync.cfg();openSheet('Abgleich zwischen Geräten',`<p>
 /* ---------- Start ---------- */
 function fixH(){document.documentElement.style.setProperty('--app-h',(document.documentElement.clientHeight||innerHeight)+'px');glide();window.W3&&W3.size()}
 addEventListener('resize',fixH);addEventListener('orientationchange',()=>setTimeout(fixH,300));
-go('Womo');fixH();geo();
+go('Womo');fixH();
+requestAnimationFrame(()=>setTimeout(()=>{import('./drei.js').catch(kein3D);geo()},60));
 Sync.start();
-if('serviceWorker'in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+if('serviceWorker'in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')navigator.serviceWorker.getRegistration().then(r=>r&&r.update()).catch(()=>{})})}
