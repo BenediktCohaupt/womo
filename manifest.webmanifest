@@ -1,0 +1,16 @@
+{
+  "name": "Womo",
+  "short_name": "Womo",
+  "description": "Checklisten, Bedienung mit 3D-Modell, Routen, Maut und Stellplätze für ein Wohnmobil mit 4,1 t.",
+  "lang": "de",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b0c10",
+  "theme_color": "#0e1016",
+  "icons": [
+    { "src": "icon-192.png?v=1", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png?v=1", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-512.png?v=1", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -1,0 +1,23 @@
+# Womo
+
+App für ein Wohnmobil Forster T 745 EF mit 4,1 t: Abfahrt-Checklisten, Bedienung mit drehbaren 3D-Modellen, Routen, Maut und Tempo je Land, Stellplätze.
+
+**App öffnen:** https://benediktcohaupt.github.io/womo/
+
+## Auf dem iPhone installieren
+Safari → App öffnen → Share → „Add to Home Screen“. Danach startet sie auch ohne Netz.
+
+## Abgleich zwischen Geräten (optional)
+Ohne Schlüssel speichert die App nur auf dem Gerät.
+1. Privates Repository `womo-daten` anlegen.
+2. Schlüssel erstellen: https://github.com/settings/personal-access-tokens/new
+   - Repository access: **Only select repositories** → `womo-daten`
+   - Permissions → **Contents: Read and write**, mit Ablaufdatum
+3. In der App: Optionen → Abgleich zwischen Geräten → Schlüssel einfügen → **Verbinden**. Auf jedem Gerät einmal.
+
+## Dateien
+- `index.html` Aufbau und Gestaltung, `app.js` Oberfläche, `daten.js` Inhalte, `drei.js` 3D-Ansicht, `sync.js` Abgleich
+- `laender.json` Ländergrenzen (Natural Earth), `m/` Modelle, `lib/` three.js 0.170 (MIT), meshoptimizer (MIT), Schrift Rubik (OFL)
+- `sw.js` Start ohne Netz. Bei jeder Änderung `APP` hochzählen.
+
+Regeln und Preise: Stand Dezember 2026, ohne Gewähr. Die Modelle zeigen den üblichen Aufbau. Es gelten Schilder, Behörden und die Anleitungen der Hersteller.
