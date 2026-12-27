@@ -42,10 +42,10 @@ const S1=scene();let van=null,view='r',vbox=null;
 const DIR={r:[.62,.34,1],l:[.45,.3,-1],i:[.3,.42,1],d:[-1,.95,.75]};
 const g=document.createElement('canvas');g.width=g.height=128;{const c=g.getContext('2d'),q=c.createRadialGradient(64,64,8,64,64,64);q.addColorStop(0,'rgba(0,0,0,.75)');q.addColorStop(.6,'rgba(0,0,0,.4)');q.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=q;c.fillRect(0,0,128,128)}
 const boden=new T.Mesh(new T.PlaneGeometry(10.5,4.4),new T.MeshBasicMaterial({map:new T.CanvasTexture(g),transparent:true,depthWrite:false}));boden.rotation.x=-Math.PI/2;boden.position.set(3.7,.005,0);S1.add(boden);
-const NRM={r:new T.Vector3(0,0,1),l:new T.Vector3(0,0,-1),d:new T.Vector3(0,1,0),h:new T.Vector3(-1,0,0)};
+const NRM={r:new T.Vector3(0,0,1),l:new T.Vector3(0,0,-1),d:new T.Vector3(0,1,0)};
 const pins=TEILE.map(t=>{const b=document.createElement('button');b.className='pin off';b.innerHTML=`<i></i><span></span>`;b.lastChild.textContent=t.n;b.setAttribute('aria-label',t.n);$('#wpins').append(b);
  const pos=[...t.pin];if(t.id==='dusche')pos[1]=-1.2;
- const o={t,b,p:P(pos),n:t.id==='traeger'?NRM.h:NRM[t.v],inn:t.v==='i'};
+ const o={t,b,p:P(pos),n:NRM[t.v],inn:t.v==='i'};
  b.onclick=()=>{const r=b.getBoundingClientRect(),s=$('#stage').getBoundingClientRect();openDet(t.id,[r.left+22-s.left,r.top+22-s.top])};return o});
 const dirV=new T.Vector3();
 function updPins(){const inn=view==='i';const l=[];
@@ -75,7 +75,7 @@ load('womo').then(s=>{van=s;const D=s.getObjectByName('G_door');
 
 /* ---------- Bauteil ---------- */
 const S2=scene();let det=null,seq=0;
-const DD={dusche:[-1.1,.35,.75],heizung:[-.35,.45,1.2],markise:[-.55,.3,1.2],traeger:[.45,.25,1.2],reifen:[.7,.3,1],solar:[.3,.9,1],hubbett:[.4,.4,1.2],toilette:[.75,.55,1.1],kuehlschrank:[-.25,.2,1.2]};
+const DD={dusche:[-1.1,.35,.75],heizung:[-.35,.45,1.2],markise:[-.55,.3,1.2],reifen:[.7,.3,1],solar:[.3,.9,1],hubbett:[.4,.4,1.2],toilette:[.75,.55,1.1],kuehlschrank:[-.25,.2,1.2]};
 function detail(t,el){const n=++seq;mount($('#dcv',el));if(det)S2.remove(det);det=null;cur=null;R.clear();const ps=$('#dpts',el);
  load(t.id).then(m=>{if(n!==seq)return;det=m;S2.add(m);m.updateMatrixWorld(true);$('.load',el).hidden=true;
   const box=new T.Box3().setFromObject(m),dir=DD[t.id]||[.35,.42,1.2],pt=t.pkt.map((p,i)=>{const b=document.createElement('button');b.className='pt';b.innerHTML=`<i>${i+1}</i>`;b.setAttribute('aria-label',`Punkt ${i+1}: ${p[0]}`);b.onclick=()=>el.pick(i);ps.append(b);return{b,p:P(p.slice(1))}});

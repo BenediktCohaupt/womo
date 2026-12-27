@@ -1,7 +1,7 @@
 // Start ohne Netz. Bei JEDER Änderung die Version hochzählen, sonst sehen Geräte die neue Fassung NIE.
 // Alle Apps unter benediktcohaupt.github.io teilen sich den Speicher: nur eigene Caches (womo-app-) löschen.
-const APP = 'womo-app-v2';
-const TEILE = ['womo','gas','heizung','landstrom','batterie','solar','frischwasser','abwasser','toilette','dusche','kuehlschrank','markise','kueche','hubbett','traeger','reifen'];
+const APP = 'womo-app-v3';
+const TEILE = ['womo','gas','heizung','landstrom','batterie','solar','frischwasser','abwasser','toilette','dusche','kuehlschrank','markise','kueche','hubbett','reifen'];
 const FILES = ['./','app.js','sync.js','daten.js','drei.js','laender.json','manifest.webmanifest','icon-180.png?v=1','icon-192.png?v=1',
   ...['three.module.min.js','OrbitControls.js','GLTFLoader.js','BufferGeometryUtils.js','RoomEnvironment.js','meshopt_decoder.module.js'].map(f => 'lib/' + f),
   ...TEILE.map(f => 'm/' + f + '.glb')];

@@ -15,7 +15,7 @@ const ic=k=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg
 const teil=id=>TEILE.find(t=>t.id===id);
 
 /* ---------- Zustand: nur bekannte Felder, begrenzt ---------- */
-const ZUL=[['mit','Mitfahrer (ohne Fahrer)','kg'],['wasser','Frischwasser über 20 l','l'],['gas','Zweite Gasflasche','kg'],['rad','Fahrräder und Träger','kg'],['gep','Kleidung und Ausrüstung','kg'],['vor','Lebensmittel und Getränke','kg'],['extra','Nachgerüstet: Markise, Solar, Batterie','kg']];
+const ZUL=[['mit','Mitfahrer (ohne Fahrer)','kg'],['wasser','Frischwasser über 20 l','l'],['gas','Zweite Gasflasche','kg'],['rad','Fahrräder in der Garage','kg'],['gep','Kleidung und Ausrüstung','kg'],['vor','Lebensmittel und Getränke','kg'],['extra','Nachgerüstet: Markise, Solar, Batterie','kg']];
 const FRIST=[['hu','Hauptuntersuchung (HU)','Über 3,5 t ab dem 7. Jahr jährlich'],['gasp','Gasprüfung G 607','Alle 2 Jahre Pflicht'],['schl','Gasschlauch und Regler tauschen','10 Jahre ab Herstelldatum'],['dicht','Dichtigkeitsprüfung Aufbau','Meist jährlich, Bedingung der Garantie'],['rei','Reifen tauschen','Spätestens nach 8 Jahren'],['serv','Ford-Service','Nach Serviceheft']];
 const okId=k=>/^[a-z0-9_]{1,30}$/i.test(k)&&!/^__|^constructor$|^prototype$/.test(k);
 function cleanPt(p){if(!Array.isArray(p))return null;const a=+p[1],o=+p[2];return Number.isFinite(a)&&Number.isFinite(o)&&a>=30&&a<=72&&o>=-12&&o<=32?[str(p[0],60),a,o]:null}
@@ -65,7 +65,7 @@ function openSheet(title,html,init){
  document.body.append(el);sheet=el;el.offsetWidth;el.classList.add('on');GRUND.forEach(x=>x.inert=true);$('.pn',el).focus({preventScroll:true});init&&init(el);return el}
 const GRUND=[$('header.top'),stage,$('#nav')];
 function closeSheet(now){const e=sheet;if(!e)return;sheet=null;e.classList.remove('on');e.inert=true;e.addEventListener('click',x=>x.stopImmediatePropagation(),true);GRUND.forEach(x=>x.inert=false);if(e.vor&&e.vor.isConnected)e.vor.focus({preventScroll:true});now?e.remove():setTimeout(()=>e.remove(),240)}
-function goBack(){if(sheet){closeSheet();return true}const L=layers.pop();if(L){L.close();layers.length?layers.at(-1).draw&&layers.at(-1).draw():draw();return true}return false}
+function goBack(){if(sheet){closeSheet();return true}const N=layers.at(-1);if(N&&N.nah&&N.nah())return true;const L=layers.pop();if(L){L.close();layers.length?layers.at(-1).draw&&layers.at(-1).draw():draw();return true}return false}
 function closeAll(){closeSheet(true);while(layers.length)layers.pop().close()}
 document.addEventListener('click',e=>{if(e.target.closest('[data-back]'))goBack()});
 addEventListener('keydown',e=>{if(e.key==='Escape')goBack()});
@@ -108,7 +108,7 @@ const ext=(u,t,c='ib')=>`<a class="${c}" href="${esc(u)}" target="_blank" rel="n
 function dAbf(){
  const l=S.cl,g=items(l),[a,b]=stand(l);
  vAbf.innerHTML=`<div class="in breit">${seg(Object.entries(CHECK).map(([k,c])=>[k,c.n]),l)}
- ${a===b&&b?`<div class="box pad done" style="margin-top:12px"><b>Alles erledigt.</b><div class="hint">${l==='abfahrt'?'Gute Fahrt. Nach 20 km kurz anhalten und Fahrräder, Klappen und Reifen ansehen.':'Diese Liste ist fertig.'}</div></div>`:''}
+ ${a===b&&b?`<div class="box pad done" style="margin-top:12px"><b>Alles erledigt.</b><div class="hint">${l==='abfahrt'?'Gute Fahrt. Nach 20 km kurz anhalten und Klappen und Reifen ansehen.':'Diese Liste ist fertig.'}</div></div>`:''}
  <div class="two">${g.map(([n,i])=>`<div><h3 class="g">${esc(n)}<span class="num">${i.filter(x=>S.hak[l][x[0]]).length} von ${i.length}</span></h3><div class="box">${i.map(x=>`<div class="ck${S.hak[l][x[0]]?' on':''}"><button class="m" data-h="${x[0]}" role="checkbox" aria-checked="${!!S.hak[l][x[0]]}"><span class="bx">${ic('c')}</span><span><b>${esc(x[1])}${x[4]&&!S.hak[l][x[0]]?'&nbsp;<span class="imp" aria-label="wichtig">!</span>':''}</b>${x[2]&&!S.hak[l][x[0]]?`<small>${esc(x[2])}</small>`:''}</span></button><button class="go" data-i="${x[0]}" aria-label="Mehr zu: ${esc(x[1])}">${ic(x[3]?'r':'i')}</button></div>`).join('')}</div></div>`).join('')}</div>
  <div class="btns"><button class="ib" id="abN">${ic('p')}Eigener Punkt</button><button class="ib" id="abR">Neu beginnen</button></div>
  ${Object.keys(S.aus).length?`<button class="ib w" id="abA" style="margin-top:8px">Ausgeblendete zeigen (${Object.keys(S.aus).length})</button>`:''}</div>`;
@@ -223,7 +223,7 @@ const landRow=([c,x])=>{const n=alle().filter(p=>p.l===c).length;return`<button 
 function shPlatz(p){const f=S.fav[p.k];openSheet(p.n,`<div class="box">${[['Land',LAND[p.l].n],p.o&&['Ort',p.o],p.q&&['Quelle',p.q],p.st&&['Bewertung',sterne(p.st)]].filter(Boolean).map(k=>`<div class="kv"><span>${k[0]}</span><b>${esc(k[1])}</b></div>`).join('')}</div>
  ${p.no?`<p class="hint sel" style="margin-top:10px;color:var(--ink);white-space:pre-wrap">${esc(p.no)}</p>`:''}
  ${f?`<label class="f" for="pN">Deine Notiz</label><textarea id="pN" maxlength="500" placeholder="Platznummer, Preis, Zufahrt">${esc(f.no||'')}</textarea>`:''}
- <p class="hint" style="margin-top:10px">Vor der Anfahrt klären: bis 4,1 t erlaubt, Länge 7,45 m plus Räder.</p>
+ <p class="hint" style="margin-top:10px">Vor der Anfahrt klären: bis 4,1 t erlaubt, Länge 7,45 m.</p>
  <div class="btns">${ext('https://www.google.com/maps/search/'+encodeURIComponent([p.n,p.o,LAND[p.l].n].filter(Boolean).join(' ')),ic('m')+'Karte','ib acc')}<button class="ib" id="pF">${p.own?'Bearbeiten':f?'Nicht mehr merken':ic('h')+'Merken'}</button></div>`,()=>{
  $('#pF').onclick=()=>{if(p.own)return shPlEdit(p.k);closeSheet();if(f)undo('Aus der Liste entfernt',()=>delete S.fav[p.k]);else{S.fav[p.k]={};save();draw();toast('Gemerkt unter „Meine Plätze“')}};
  const n=$('#pN');if(n)n.oninput=()=>{S.fav[p.k]={no:n.value.slice(0,500)};save()}})}
@@ -251,18 +251,18 @@ function openDet(id,from,mode){
  stage.append(el);
  if(from&&!matchMedia('(prefers-reduced-motion:reduce)').matches)el.animate([{clipPath:`circle(20px at ${from[0]}px ${from[1]}px)`},{clipPath:`circle(150% at ${from[0]}px ${from[1]}px)`}],{duration:380,easing:'cubic-bezier(.3,.7,.2,1)'});
  else if(!old)el.classList.add('go');
- const cap=()=>{$('#dcap',el).innerHTML=cur===null?'':`<span>${cur+1} · ${esc(t.pkt[cur][0])}</span>`;$$('.pt',el).forEach((b,k)=>b.classList.toggle('on',k===cur))};
- const pick=k=>{cur=k;cap();window.W3&&W3.focus(k)};
+ const cap=()=>{$('#dcap',el).innerHTML=cur===null?'':`<span>${cur+1} · ${esc(t.pkt[cur][0])}</span><button class="ib" id="dall">Ganze Ansicht</button>`;const A=$('#dall',el);if(A)A.onclick=()=>pick(null);$$('.pt',el).forEach((b,k)=>b.classList.toggle('on',k===cur))};
+ const pick=(k,st)=>{if(!st&&k===cur)k=null;cur=k;if(k===null&&step&&!st){step=null;$$('.st',el).forEach(q=>q.classList.remove('on'))}cap();window.W3&&W3.focus(k)};
  const tx=()=>{const r=$('#dtx .in',el);r.innerHTML=`<h2>${esc(t.n)}</h2><p class="hint" style="margin:2px 0 12px">${esc(t.k)}</p>${warn(t.warn)}<div style="margin-top:12px">${seg([['bed','Bedienen'],['st','Störung'],['pf','Pflege']],m)}</div>
   ${m==='bed'?t.bed.map((b,g)=>`<h3 class="g">${esc(b[0])}</h3><div class="box">${b[1].map((s,k)=>`<button class="st${step===g+'_'+k?' on':''}" data-st="${g}_${k}"><i>${k+1}</i><span>${esc(s[0])}${s[1]!==null?`<br><em>Punkt ${s[1]+1}: ${esc(t.pkt[s[1]][0])}</em>`:''}</span></button>`).join('')}</div>`).join('')
    :m==='st'?t.st.map((s,k)=>`<details${k?'':' open'}><summary>${esc(s[0])}</summary><div style="line-height:1.5">${esc(s[1])}</div></details>`).join('')
    :`<div class="box pad" style="margin-top:12px"><ul class="bul">${t.pf.map(p=>`<li>${esc(p)}</li>`).join('')}</ul></div>`}
   <label class="f" for="dN" style="margin-top:20px">Notiz zu deinem Fahrzeug</label><textarea id="dN" maxlength="1000" placeholder="Typ, Seriennummer, was bei dir anders ist">${esc(S.notiz[id]||'')}</textarea>
   <p class="hint" style="margin-top:12px">Das Modell zeigt den üblichen Aufbau. Dein Gerät kann anders aussehen, im Zweifel gilt die Anleitung des Herstellers.</p>`;
-  onSeg(r,s=>{m=s;tx()});$$('[data-st]',r).forEach(b=>b.onclick=()=>{const[g,k]=b.dataset.st.split('_').map(Number);step=b.dataset.st;$$('.st',r).forEach(q=>q.classList.toggle('on',q===b));pick(t.bed[g][1][k][1])});
+  onSeg(r,s=>{m=s;tx()});$$('[data-st]',r).forEach(b=>b.onclick=()=>{const[g,k]=b.dataset.st.split('_').map(Number);step=b.dataset.st;$$('.st',r).forEach(q=>q.classList.toggle('on',q===b));const p=t.bed[g][1][k][1];if(p!==cur)pick(p,1)});
   $('#dN',r).oninput=e=>{const v=e.target.value;v?S.notiz[id]=v:delete S.notiz[id];save()}};
  tx();$$('[data-n]',el).forEach(b=>b.onclick=()=>openDet(TEILE[(i+ +b.dataset.n+TEILE.length)%TEILE.length].id));
- layers.push({el,det:1,close(){window.W3&&W3.end();el.remove();window.W3&&W3.main(tab==='Womo')}});
+ layers.push({el,det:1,nah(){if(cur===null)return false;pick(null);return true},close(){window.W3&&W3.end();el.remove();window.W3&&W3.main(tab==='Womo')}});
  el.pick=pick;window.W3?W3.detail(t,el):W3q=()=>W3.detail(t,el)}
 let W3q=null;
 /* Ersatz, wenn das Gerät kein 3D kann oder die Datei nicht lädt: Anleitungen bleiben nutzbar */
@@ -274,7 +274,7 @@ function shGew(){const c=()=>{const r=rest();return r===null?'<b>Leergewicht feh
  openSheet('Gewicht und Zuladung',`<div id="gR" class="box pad" style="text-align:center">${c()}</div><p class="hint" style="margin-top:10px">Trage zuerst die „Masse in fahrbereitem Zustand“ aus dem Fahrzeugschein ein (Feld G). Darin stecken Fahrer mit 75 kg, voller Dieseltank, eine Gasflasche und das Wasser der Fahrstellung.</p>
  <label class="f" for="gL">Fahrbereit laut Schein, kg</label><input id="gL" inputmode="numeric" maxlength="4" value="${S.fz.leer||''}" placeholder="z. B. 3150"><label class="f" for="gZ">Zulässiges Gesamtgewicht, kg</label><input id="gZ" inputmode="numeric" maxlength="4" value="${S.fz.zgg}">
  <h3 class="g">Was kommt dazu?</h3>${ZUL.map(z=>`<label class="f" for="z_${z[0]}">${z[1]}, ${z[2]}</label><input id="z_${z[0]}" data-z="${z[0]}" inputmode="numeric" maxlength="4" value="${S.zul[z[0]]||''}" placeholder="0">`).join('')}
- <p class="hint" style="margin-top:12px">Die Rechnung ersetzt keine Waage. Auch die Achslasten müssen passen, vor allem hinten mit Garage und Fahrrädern.</p>`,r=>{
+ <p class="hint" style="margin-top:12px">Die Rechnung ersetzt keine Waage. Auch die Achslasten müssen passen, vor allem hinten mit voller Garage.</p>`,r=>{
  r.addEventListener('input',e=>{const i=e.target;i.value=i.value.replace(/\D/g,'');const v=+i.value||0;if(i.id==='gL')S.fz.leer=int(v,0,7500);else if(i.id==='gZ'){if(v>=2000)S.fz.zgg=int(v,2000,7500)}else S.zul[i.dataset.z]=int(v,0,1500);save();$('#gR').innerHTML=c()})})}
 function shFrist(){openSheet('Fristen',`<p class="hint">Trage ein, wann etwas fällig ist. Die nächste Frist steht oben im Kopf.</p>${FRIST.map(f=>`<label class="f" for="f_${f[0]}" style="color:var(--ink);font-size:15px;margin-top:16px">${f[1]}</label><p class="hint" style="font-size:13px;margin-bottom:6px">${f[2]}</p><input type="date" id="f_${f[0]}" data-f="${f[0]}" value="${S.frist[f[0]]||''}">`).join('')}`,r=>$$('[data-f]',r).forEach(i=>i.onchange=()=>{i.value?S.frist[i.dataset.f]=i.value:delete S.frist[i.dataset.f];save()}))}
 
@@ -283,7 +283,7 @@ function dOpt(){const r=rest();vOpt.innerHTML=`<div class="in"><h3 class="g" sty
  <button class="li" id="o1"><span class="t"><b>Gewicht und Zuladung</b><small>${r===null?'Leergewicht eintragen':nf.format(Math.abs(r))+(r<0?' kg zu viel':' kg frei')}</small></span>${ic('r')}</button>
  <button class="li" id="o2"><span class="t"><b>Fristen</b><small>${Object.keys(S.frist).length} von ${FRIST.length} eingetragen</small></span>${ic('r')}</button>
  <button class="li" id="o3"><span class="t"><b>Startort für Routen</b><small>${S.start?esc(S.start[0]):'Noch keiner'}</small></span>${ic('r')}</button></div>
- <details><summary>Technische Daten</summary><div><div class="box">${[['Modell','Forster T 745 EF'],['Basis','Ford Transit Maxi, 165 PS, Automatik'],['Antrieb','Vorderrad, Diesel, 70-l-Tank'],['Länge','7,45 m'],['Breite','2,35 m, ohne Spiegel'],['Höhe','2,85 m'],['Stehhöhe innen','2,04 m'],['Zulässiges Gewicht',nf.format(S.fz.zgg)+' kg'],['Frischwasser','120 l'],['Abwasser','90 l, beheizt'],['Heizung','Truma Combi 6E, 10-l-Boiler'],['Kühlschrank','137 l, Gefrierfach 15 l'],['Fahrradträger','bis 60 kg'],['Markise','3,5 m']].map(k=>`<div class="kv"><span>${k[0]}</span><b>${esc(k[1])}</b></div>`).join('')}</div><p class="hint" style="margin-top:10px">Aus Inserat und Herstellerangaben. Verbindlich ist dein Fahrzeugschein.</p></div></details>
+ <details><summary>Technische Daten</summary><div><div class="box">${[['Modell','Forster T 745 EF'],['Basis','Ford Transit Maxi, 165 PS, Automatik'],['Antrieb','Vorderrad, Diesel, 70-l-Tank'],['Länge','7,45 m'],['Breite','2,35 m, ohne Spiegel'],['Höhe','2,85 m'],['Stehhöhe innen','2,04 m'],['Zulässiges Gewicht',nf.format(S.fz.zgg)+' kg'],['Frischwasser','120 l'],['Abwasser','90 l, beheizt'],['Heizung','Truma Combi 6E, 10-l-Boiler'],['Kühlschrank','137 l, Gefrierfach 15 l'],['Markise','3,5 m']].map(k=>`<div class="kv"><span>${k[0]}</span><b>${esc(k[1])}</b></div>`).join('')}</div><p class="hint" style="margin-top:10px">Aus Inserat und Herstellerangaben. Verbindlich ist dein Fahrzeugschein.</p></div></details>
  <h3 class="g">Daten</h3><div class="box"><button class="li" id="o7"><span class="t"><b>Abgleich zwischen Geräten</b><small>${esc(Sync.stand().txt)}</small></span>${ic('r')}</button><button class="li" id="o4"><span class="t"><b>Sicherung kopieren</b><small>Haken, Notizen, Plätze und Fristen als Text</small></span>${ic('r')}</button><button class="li" id="o5"><span class="t"><b>Sicherung einfügen</b><small>Auf neuem Gerät wiederherstellen</small></span>${ic('r')}</button></div>
  <p class="hint" style="margin:8px 2px 0">${Sync.an()?'Deine Einträge liegen auf diesem Gerät und in deinem privaten Daten-Repository.':'Ohne Abgleich bleibt alles auf diesem Gerät. Löschst du die Browserdaten, sind auch die Einträge weg.'}</p>
  <details><summary>Quellen und Stand</summary><div><p class="hint">Regeln und Preise: Stand Dezember 2026, gerundet. Rechtlich gilt, was Schild und Behörde sagen.</p><div class="box" style="margin-top:8px">${QUELLE.map(q=>ext(q[1],`<span class="t"><b>${esc(q[0])}</b></span>${ic('r')}`,'li')).join('')}</div><p class="hint" style="margin-top:10px">Ländergrenzen: Natural Earth. Lkw-Routen: OpenStreetMap und Valhalla.</p></div></details>
