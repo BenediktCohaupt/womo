@@ -54,7 +54,7 @@ const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder),cache={};
 const lmap=f=>{const t=tex('m/'+f+'.webp');t.channel=1;t.generateMipmaps=true;return t};
 /* Modelle liegen gepackt vor (gzip); höchstens vier Bauteile bleiben im Speicher */
 async function holen(f){const r=await fetch('m/'+f+'.bin');if(!r.ok)throw Error(r.status);let b=await r.arrayBuffer();const k=new Uint8Array(b,0,2);if(k[0]===31&&k[1]===139)b=await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
- const g=(await loader.parseAsync(b,'')).scene,v=f==='womo',lm=v?{a:lmap('womo-a'),i:lmap('womo-i'),k:.74}:{a:lmap(f)};lm.b=tex('m/'+f+'-b.webp',{colorSpace:T.SRGBColorSpace});stoffe(g,lm);g.userData.weg=()=>{g.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}});Object.values(lm).forEach(t=>t.dispose&&t.dispose())};return g}
+ const g=(await loader.parseAsync(b,'')).scene,v=f==='womo',lm=v?{a:lmap('womo-a'),i:lmap('womo-i'),k:.74}:{a:lmap(f),k:f==='reifen'?1.7:1};lm.b=tex('m/'+f+'-b.webp',{colorSpace:T.SRGBColorSpace});stoffe(g,lm);g.userData.weg=()=>{g.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}});Object.values(lm).forEach(t=>t.dispose&&t.dispose())};return g}
 const folge=[];
 const load=f=>{if(f!=='womo'){const i=folge.indexOf(f);if(i>=0)folge.splice(i,1);folge.push(f);if(folge.length>4){const a=folge.shift(),p=cache[a];delete cache[a];p&&p.then(g=>{if(g!==det)g.userData.weg()}).catch(()=>{})}}
  return cache[f]||(cache[f]=holen(f).catch(e=>{delete cache[f];throw e}))};
@@ -67,7 +67,11 @@ function frame(t){raf=0;if(!cur||!host||!W)return;
  ctl.update();{const d=cam.position.distanceTo(ctl.target),n=Math.max(.004,d*.04);if(Math.abs(n-cam.near)>n*.05){cam.near=n;cam.far=d*6+20;cam.updateProjectionMatrix()}}R.render(cur.s,cam);cur.upd&&cur.upd()}
 function fly(p,q,d=700){if(still||d===0){cam.position.copy(p);ctl.target.copy(q);tw=null;inv();return}
  tw={t0:performance.now(),d,p0:cam.position.clone(),p1:p,q0:ctl.target.clone(),q1:q,arc:1};tw.r0=tw.p0.distanceTo(tw.q0);tw.r1=p.distanceTo(q);inv()}
-function size(){if(!host)return;W=host.clientWidth;H=host.clientHeight;if(!W||!H)return;R.setSize(W,H,false);cam.aspect=W/H;cam.updateProjectionMatrix();if(cur&&cur.fit)cur.fit(0);inv()}
+function size(){if(!host)return;W=host.clientWidth;H=host.clientHeight;if(!W||!H)return;R.setSize(W,H,false);cam.aspect=W/H;cam.updateProjectionMatrix();
+ /* gemerkte Ansicht wiederherstellen; neu ausrichten nur, wenn sich das Format wirklich ändert (nicht bei der Adressleiste) */
+ const a=cur===main&&main.alt;if(a&&gleich(a)){tw=null;cam.position.copy(a.p);ctl.target.copy(a.q);ctl.minDistance=1.5;ctl.maxDistance=a.x;cam.updateMatrixWorld();cur.f={w:W,h:H}}
+ else if(cur&&cur.fit&&!(cur.f&&gleich(cur.f))){cur.nah=null;cur.fit(0);cur.f={w:W,h:H}}inv()}
+const gleich=a=>a.w===W&&Math.abs(a.h-H)<H*.2;
 function mount(h){host=h;h.append(R.domElement);size()}
 /* Abstand, bei dem die Box in den freien Bereich (oben/unten frei) passt */
 function fitCam(box,dir,pad){const c=box.getCenter(new T.Vector3()),v=[];for(let i=0;i<8;i++)v.push(new T.Vector3(i&1?box.max.x:box.min.x,i&2?box.max.y:box.min.y,i&4?box.max.z:box.min.z));
@@ -86,39 +90,59 @@ const pins=TEILE.map(t=>{const b=document.createElement('button');b.className='p
  const o={t,b,p:P(pos),n:NRM[t.v],inn:t.v==='i'};
  b.onclick=()=>{const r=b.getBoundingClientRect(),s=$('#stage').getBoundingClientRect();openDet(t.id,[r.left+22-s.left,r.top+22-s.top])};return o});
 const dirV=new T.Vector3();
-function updPins(){const inn=view==='i';const l=[];
+function updPins(){if(!vbox)return;const inn=view==='i';const l=[];
  for(const o of pins){dirV.copy(cam.position).sub(o.p).normalize();const vis=o.inn?inn:!inn&&o.n.dot(dirV)>.12;let[x,y,z]=place(o.b,o.p);const on=vis&&x>6&&x<W-6&&y>66&&y<H-90&&z<1;o.b.classList.toggle('off',!on);o.b.tabIndex=on?0:-1;if(on)l.push([o,x,y])}
  /* Pins mindestens 27 px auseinander, damit jeder antippbar bleibt */
  for(let n=0;n<4;n++)for(let i=0;i<l.length;i++)for(let j=i+1;j<l.length;j++){const a=l[i],b=l[j],dx=b[1]-a[1],dy=b[2]-a[2],e=Math.hypot(dx,dy);if(e<27){const f=(27-e)/2,ux=e?dx/e:1,uy=e?dy/e:0;a[1]-=ux*f;a[2]-=uy*f;b[1]+=ux*f;b[2]+=uy*f}}
  for(const[o,x,y]of l)o.b.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
- const used=l.map(q=>[q[1]-13,q[2]-13,q[1]+13,q[2]+13]);let ln='';
- const frei=r=>r[0]>5&&r[2]<W-5&&r[1]>68&&r[3]<H-(W>900?90:146)&&!used.some(u=>r[0]<u[2]+3&&r[2]>u[0]-3&&r[1]<u[3]+3&&r[3]>u[1]-3);
- const my=vm(),ord=l.sort((a,b)=>Math.abs(b[2]-my)-Math.abs(a[2]-my));
- for(const[o,x,y]of ord){const w=o.w||(o.w=o.b.lastChild.offsetWidth||o.t.n.length*7.4+18),up=y<my?-1:1;let hit=null;
-  /* zuerst die zuletzt genutzte Lage, dann daneben, dann mit Linie nach oben oder unten */
-  const opt=[];if(o.lg)opt.push(o.lg);opt.push([1,0],[-1,0]);for(const s of[up,-up])for(let k=1;k<7;k++)for(const h of[0,.5,-.5,.9,-.9])opt.push([h,s*k,1]);
-  for(const g of opt){const[cx,cy]=g[2]?[x+g[0]*w,y+g[1]*31+(g[1]>0?6:-6)]:[x+g[0]*(w/2+16),y],q=g[2]?Math.min(W-w/2-6,Math.max(w/2+6,cx)):cx,r=[q-w/2,cy-13,q+w/2,cy+13];if(frei(r)){hit=[g,q,cy,r];break}}
-  o.b.classList.toggle('nol',!hit);if(hit){o.lg=hit[0];used.push(hit[3]);o.b.lastChild.style.transform=`translate(${(hit[1]-x-w/2).toFixed(1)}px,${(hit[2]-y-13).toFixed(1)}px)`;if(hit[0][2])ln+=`M${x.toFixed(1)} ${y.toFixed(1)}L${hit[1].toFixed(1)} ${(hit[2]+(hit[2]<y?12:-12)).toFixed(1)}`}}
+ /* Namen stehen über und unter dem Fahrzeug, nicht darauf; eine Linie führt zum Punkt */
+ let yo=1e9,yu=-1e9;for(let i=0;i<8;i++){vc.set(i&1?vbox.max.x:vbox.min.x,i&2?vbox.max.y:vbox.min.y,i&4?vbox.max.z:vbox.min.z).project(cam);const y=(1-vc.y)/2*H;yo=Math.min(yo,y);yu=Math.max(yu,y)}
+ const o0=84,u0=H-(W>900?104:160);yo=Math.max(o0,yo-18);yu=Math.min(u0,yu+18);let ln='';const my=(yo+yu)/2;
+ for(const q of l){const o=q[0],d=q[2]-my;if(!o.lg||d*o.lg<-24)o.lg=d<0?-1:1}
+ for(const s of[-1,1]){const g=l.filter(q=>q[0].lg===s).sort((a,b)=>a[1]-b[1]),reihen=[];
+  const z=g.map(([o,x,y])=>{const w=o.w||(o.w=o.b.lastChild.offsetWidth||o.t.n.length*7.4+18),cx=Math.min(W-w/2-6,Math.max(w/2+6,x));let k=0;while(reihen[k]!==undefined&&reihen[k]>cx-w/2-6)k++;reihen[k]=cx+w/2;return[o,x,y,w,cx,k]}),n=31*(reihen.length-1),basis=s<0?Math.max(yo,o0+n):Math.min(yu,u0-n);
+  for(const[o,x,y,w,cx,k]of z){const cy=basis+s*31*k;o.b.classList.remove('nol');o.b.lastChild.style.transform=`translate(${(cx-x-w/2).toFixed(1)}px,${(cy-y-13).toFixed(1)}px)`;ln+=`M${x.toFixed(1)} ${y.toFixed(1)}L${Math.min(cx+w/2-9,Math.max(cx-w/2+9,x)).toFixed(1)} ${(cy-s*12).toFixed(1)}`}}
  lines.setAttribute('d',ln)}
 const lsv=document.createElementNS('http://www.w3.org/2000/svg','svg'),lines=document.createElementNS('http://www.w3.org/2000/svg','path');lsv.id='wln';lsv.append(lines);$('#wpins').prepend(lsv);
-const vc=new T.Vector3();const vm=()=>{vc.set(3.7,1.35,0).project(cam);return(1-vc.y)/2*H};
+const vc=new T.Vector3();
 const main={s:S1,upd:updPins,fit(d){if(!van)return;const[p,c]=fitCam(vbox,W>H||view==='d'?DIR[view]:[DIR[view][0]*1.35,DIR[view][1]*1.15,DIR[view][2]],{x:.05,t:(W>900?70:66)/H,b:(W>900?96:150)/H});ctl.minDistance=1.5;ctl.maxDistance=p.distanceTo(c)*1.5;fly(p,c,d)}};
-function setV(v,d){view=v;if(!van)return;for(const n of['G_wall','G_wall_klar']){const o=van.getObjectByName(n);if(o)o.visible=v!=='i'}main.fit(d)}
-load('womo').then(s=>{van=s;S1.add(s);s.updateMatrixWorld(true);
+function setV(v,d){view=v;main.alt=null;if(!van)return;for(const n of['G_wall','G_wall_klar']){const o=van.getObjectByName(n);if(o)o.visible=v!=='i'}rw.visible=v!=='i';main.fit(d)}
+/* Rückwand hinter dem Fahrerhaus, damit man von außen nicht durch den Spalt nach innen sieht */
+const rw=new T.Mesh(new T.PlaneGeometry(2.24,2.2),new T.MeshBasicMaterial({color:0x0c0d0f,side:T.DoubleSide}));rw.rotation.y=Math.PI/2;rw.position.set(5.2,1.58,0);
+load('womo').then(s=>{van=s;S1.add(s);s.updateMatrixWorld(true);S1.add(rw);
  vbox=new T.Box3(new T.Vector3(0,0,-1.2),new T.Vector3(7.45,2.85,1.2));$('#wload').hidden=true;setV(view,0)
 }).catch(()=>{$('#wload').innerHTML='Das Modell konnte nicht geladen werden.<br>Alle Anleitungen findest du unter „Alle Bauteile“.'});
 
 /* ---------- Bauteil ---------- */
 const S2=scene(envT);let det=null,seq=0;
 const DD={dusche:[-1.1,.35,.75],heizung:[-.35,.45,1.2],markise:[-.55,.3,1.2],reifen:[.7,.3,1],solar:[.3,.9,1],hubbett:[.4,.4,1.2],toilette:[.75,.55,1.1],kuehlschrank:[-.25,.2,1.2]};
-function detail(t,el){const n=++seq;mount($('#dcv',el));if(det)S2.remove(det);det=null;cur=null;R.clear();const ps=$('#dpts',el);
+const merk=()=>{if(cur===main&&van&&host)main.alt={p:(tw?tw.p1:cam.position).clone(),q:(tw?tw.q1:ctl.target).clone(),x:ctl.maxDistance,w:W,h:H}};
+function detail(t,el){merk();const n=++seq;mount($('#dcv',el));if(det)S2.remove(det);det=null;cur=null;R.clear();const ps=$('#dpts',el);
  load(t.id).then(m=>{if(n!==seq)return;det=m;S2.add(m);m.updateMatrixWorld(true);$('.load',el).hidden=true;
   const box=new T.Box3();m.traverse(o=>{if(o.isMesh&&o.name!=='boden')box.expandByObject(o)});const dir=DD[t.id]||[.35,.42,1.2],pt=t.pkt.map((p,i)=>{const b=document.createElement('button');b.className='pt';b.innerHTML=`<i>${i+1}</i>`;b.setAttribute('aria-label',`Punkt ${i+1}: ${p[0]}`);b.onclick=()=>el.pick(i);ps.append(b);return{b,p:P(p.slice(1))}});
-  cur={s:S2,box,pt,dir,upd(){const u=[];pt.forEach(o=>{let[x,y]=place(o.b,o.p);for(const q of u)if(Math.hypot(q[0]-x,q[1]-y)<30){const a=Math.atan2(y-q[1],x-q[0])||.8;x=q[0]+Math.cos(a)*31;y=q[1]+Math.sin(a)*31;o.b.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`}u.push([x,y])})},
-   fit(d){const[p,c]=fitCam(box,dir,{x:.06,t:.05,b:.07});ctl.minDistance=p.distanceTo(c)*.18;ctl.maxDistance=p.distanceTo(c)*1.6;fly(p,c,d)}};
-  cur.fit(0);const e=cam.position.clone(),q=ctl.target.clone();if(!still){cam.position.sub(q).multiplyScalar(1.25).applyAxisAngle(new T.Vector3(0,1,0),-.5).add(q);fly(e,q,900)}
+  const sv=document.createElementNS('http://www.w3.org/2000/svg','svg');sv.setAttribute('class','pln');sv.innerHTML=pt.map(()=>'<path/><circle r="3.2"/>').join('');ps.prepend(sv);
+  cur={s:S2,box,pt,dir,nah:null,upd(){rand(pt,sv)},
+   fit(d){const[p,c]=fitCam(box,dir,{x:Math.max(.06,92/W),t:.05,b:.07});ctl.minDistance=p.distanceTo(c)*.18;ctl.maxDistance=p.distanceTo(c)*1.6;fly(p,c,d)}};
+  cur.fit(0);cur.f={w:W,h:H};const e=cam.position.clone(),q=ctl.target.clone();if(!still){cam.position.sub(q).multiplyScalar(1.25).applyAxisAngle(new T.Vector3(0,1,0),-.5).add(q);fly(e,q,900)}
  }).catch(()=>{if(n===seq)$('.load',el).textContent='Das Modell konnte nicht geladen werden. Die Anleitung steht darunter.'})}
-function focus(k){if(!cur||!cur.pt)return;if(k===null){cur.fit(700);return}
+/* Zahlen stehen links und rechts neben dem Modell; Punkt und Linie zeigen die Stelle */
+const ecke=new T.Vector3();
+function rand(pt,sv){const l=[];let x0=1e9,x1=-1e9;for(let i=0;i<8;i++){ecke.set(i&1?cur.box.max.x:cur.box.min.x,i&2?cur.box.max.y:cur.box.min.y,i&4?cur.box.max.z:cur.box.min.z).project(cam);const x=(ecke.x+1)/2*W;x0=Math.min(x0,x);x1=Math.max(x1,x)}
+ const nl=Math.max(24,x0-26),nr=Math.min(W-24,x1+26),oben=74,unten=H-(cur.nah?80:26);
+ pt.forEach((o,i)=>{v3.copy(o.p).project(cam);const x=(v3.x+1)/2*W,y=(1-v3.y)/2*H;o.x=x;o.y=y;o.da=v3.z<1&&x>4&&x<W-4&&y>4&&y<H-4;o.b.style.visibility=o.da?'':'hidden';if(o.da)l.push(o)});
+ const m=l.length?l.map(o=>o.x).sort((a,b)=>a-b)[l.length>>1]:0,mitte=(m+(x0+x1)/2)/2;
+ /* Seite nur wechseln, wenn der Punkt deutlich hinüberwandert: sonst springen die Zahlen beim Drehen */
+ for(const o of l)if(!o.s||(o.x-mitte)*o.s<-24)o.s=o.x<mitte?-1:1;
+ for(const s of[-1,1]){const q=l.filter(o=>o.s===s).sort((a,b)=>a.y-b.y),n=q.length;if(!n)continue;const st=Math.min(46,(unten-oben)/Math.max(1,n-1));let y=-1e9;for(const o of q){o.ny=Math.max(o.y,y+st,oben);y=o.ny}
+  let z=unten;for(let i=n-1;i>=0;i--){q[i].ny=Math.min(q[i].ny,z);z=q[i].ny-st}
+  for(const o of q)o.nx=s<0?nl:nr}
+ pt.forEach((o,i)=>{const p=sv.children[i*2],c=sv.children[i*2+1];p.style.display=c.style.display=o.da?'':'none';if(!o.da)return;
+  o.b.style.transform=`translate(${o.nx.toFixed(1)}px,${o.ny.toFixed(1)}px)`;const dx=o.x-o.nx,dy=o.y-o.ny,e=Math.hypot(dx,dy)||1,on=o.b.classList.contains('on');
+  p.setAttribute('d',e>16?`M${(o.nx+dx/e*12).toFixed(1)} ${(o.ny+dy/e*12).toFixed(1)}L${o.x.toFixed(1)} ${o.y.toFixed(1)}`:'');c.setAttribute('cx',o.x.toFixed(1));c.setAttribute('cy',o.y.toFixed(1));p.classList.toggle('on',on);c.classList.toggle('on',on)})}
+function focus(k){if(!cur||!cur.pt)return;
+ /* zurück aus der Nahansicht: genau die Ansicht von vorher */
+ if(k===null){const n=cur.nah;cur.nah=null;if(n)fly(n[0],n[1],700);else inv();return}
+ if(!cur.nah)cur.nah=tw?[tw.p1.clone(),tw.q1.clone()]:[cam.position.clone(),ctl.target.clone()];
  const[f,c]=fitCam(cur.box,cur.dir,{x:.06,t:.05,b:.07}),p=cur.pt[k].p,d=f.distanceTo(c)*.42,D=cur.dir,up=new T.Vector3(0,1,0);
  /* Blickrichtung suchen, aus der nichts vor dem Punkt steht */
  let v=null;for(const[h,w]of[[1,0],[.35,0],[2.2,0],[1,.6],[1,-.6],[.35,.7],[.35,-.7],[2.5,.9],[2.5,-.9]]){const q=new T.Vector3(D[0],D[1]*h,D[2]).applyAxisAngle(up,w).normalize();if(!v)v=q;ray.set(p.clone().addScaledVector(q,.02),q);ray.far=d;if(!ray.intersectObject(det,true).some(i=>i.object.name!=='boden'&&!i.object.material.transparent)){v=q;break}}
@@ -126,7 +150,7 @@ function focus(k){if(!cur||!cur.pt)return;if(k===null){cur.fit(700);return}
 const ray=new T.Raycaster();
 window.W3={view:v=>setV(v,900),size,detail,focus,
  end(){seq++;if(det)S2.remove(det);det=null;cur=null;host=null},
- main(on){if($('#det'))return;if(on){cur=main;mount($('#wgl'));}else{cur=null;host=null}}};
+ main(on){if($('#det'))return;if(on){cur=main;mount($('#wgl'));}else{merk();cur=null;host=null}}};
 /* iPhones verwerfen das 3D-Bild manchmal im Hintergrund: danach Licht neu berechnen und zeichnen */
 R.domElement.addEventListener('webglcontextrestored',()=>{S2.environment=studio(0);S1.environment=studio(1);inv()});
 W3.main(tab==='Womo');if(W3q){W3q();W3q=null}
