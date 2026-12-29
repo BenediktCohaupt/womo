@@ -22,7 +22,10 @@ function studio(aussen){const s=new T.Scene(),add=(x,y,z,w,h,k,c)=>{const m=new 
  const t=new T.PMREMGenerator(R).fromScene(s,.012).texture;s.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}});return t}
 const envT=studio(0),envA=studio(1);
 const scene=e=>{const s=new T.Scene();s.environment=e;return s};
-const bild=new T.TextureLoader(),tex=(f,o={})=>{const t=bild.load(f,()=>inv());t.flipY=false;t.anisotropy=8;return Object.assign(t,o)};
+/* Bilder im Hintergrund entpacken, damit die Oberfläche beim Laden bedienbar bleibt; ältere Safari-Versionen können das nicht zuverlässig */
+const UA=navigator.userAgent,ios=UA.match(/(?:iPhone|CPU) OS (\d+)/),sf=ios?+ios[1]:/^((?!chrome|android).)*safari/i.test(UA)?+(UA.match(/Version\/(\d+)/)||[,17])[1]:99;
+const bmp=typeof createImageBitmap==='function'&&sf>=17?new T.ImageBitmapLoader().setOptions({imageOrientation:'none',premultiplyAlpha:'none',colorSpaceConversion:'none'}):new T.ImageLoader();
+const tex=(f,o={})=>{const t=Object.assign(new T.Texture(),{flipY:false,anisotropy:8},o);t.da=bmp.loadAsync(f).then(b=>{t.image=b;t.needsUpdate=true}).catch(()=>{});return t};
 const W2={wrapS:T.RepeatWrapping,wrapT:T.RepeatWrapping},holz=tex('m/holz.webp',{...W2,colorSpace:T.SRGBColorSpace}),relief=tex('m/relief.webp',W2),schilder=tex('m/schilder.webp',{colorSpace:T.SRGBColorSpace});
 /* Oberfläche je Material: [Kanal im Reliefbild, Wiederholungen je Meter, Höhe in m]; Kanäle r Korn, g Gewebe, b Bürstung */
 const OB={kst:['r',9,.00010],alu:['b',5,.00005],stahl:['b',5,.00006],verzinkt:['r',4,.00012],flasche:['r',5,.00012],gummi:['r',7,.00022],schlauch:['r',9,.00012],leder:['r',4,.0006],stoff:['g',7,.0009],markise:['g',9,.0006],beton:['r',2.2,.0012],wand:['r',4,.00012],platte:['r',6,.00006]};
@@ -54,7 +57,11 @@ const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder),cache={};
 const lmap=f=>{const t=tex('m/'+f+'.webp');t.channel=1;t.generateMipmaps=true;return t};
 /* Modelle liegen gepackt vor (gzip); höchstens vier Bauteile bleiben im Speicher */
 async function holen(f){const r=await fetch('m/'+f+'.bin');if(!r.ok)throw Error(r.status);let b=await r.arrayBuffer();const k=new Uint8Array(b,0,2);if(k[0]===31&&k[1]===139)b=await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
- const g=(await loader.parseAsync(b,'')).scene,v=f==='womo',lm=v?{a:lmap('womo-a'),i:lmap('womo-i'),k:.74}:{a:lmap(f),k:f==='reifen'?1.7:1};lm.b=tex('m/'+f+'-b.webp',{colorSpace:T.SRGBColorSpace});stoffe(g,lm);g.userData.weg=()=>{g.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}});Object.values(lm).forEach(t=>t.dispose&&t.dispose())};return g}
+ const g=(await loader.parseAsync(b,'')).scene,v=f==='womo',lm=v?{a:lmap('womo-a'),i:lmap('womo-i'),k:.74}:{a:lmap(f),k:f==='reifen'?1.7:1};lm.b=tex('m/'+f+'-b.webp',{colorSpace:T.SRGBColorSpace});stoffe(g,lm);
+ /* erst zeigen, wenn alles da ist; Bilder einzeln an die Grafikkarte geben statt alle in einem Bild */
+ const alle=[...Object.values(lm).filter(t=>t.isTexture),holz,relief,schilder];await Promise.all(alle.map(t=>t.da));for(const t of alle)if(t.image&&!t.oben){t.oben=1;R.initTexture(t);await pause()}
+ g.userData.weg=()=>{g.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}});Object.values(lm).forEach(t=>{if(t.isTexture){t.dispose();t.image&&t.image.close&&t.image.close()}})};return g}
+const pause=()=>new Promise(r=>setTimeout(r,0));
 const folge=[];
 const load=f=>{if(f!=='womo'){const i=folge.indexOf(f);if(i>=0)folge.splice(i,1);folge.push(f);if(folge.length>4){const a=folge.shift(),p=cache[a];delete cache[a];p&&p.then(g=>{if(g!==det)g.userData.weg()}).catch(()=>{})}}
  return cache[f]||(cache[f]=holen(f).catch(e=>{delete cache[f];throw e}))};
@@ -67,12 +74,14 @@ function frame(t){raf=0;if(!cur||!host||!W)return;
  ctl.update();{const d=cam.position.distanceTo(ctl.target),n=Math.max(.004,d*.04);if(Math.abs(n-cam.near)>n*.05){cam.near=n;cam.far=d*6+20;cam.updateProjectionMatrix()}}R.render(cur.s,cam);cur.upd&&cur.upd()}
 function fly(p,q,d=700){if(still||d===0){cam.position.copy(p);ctl.target.copy(q);tw=null;inv();return}
  tw={t0:performance.now(),d,p0:cam.position.clone(),p1:p,q0:ctl.target.clone(),q1:q,arc:1};tw.r0=tw.p0.distanceTo(tw.q0);tw.r1=p.distanceTo(q);inv()}
-function size(){if(!host)return;W=host.clientWidth;H=host.clientHeight;if(!W||!H)return;R.setSize(W,H,false);cam.aspect=W/H;cam.updateProjectionMatrix();
+function size(){if(!host)return;W=host.clientWidth;H=host.clientHeight;if(!W||!H)return;if(R.sw!==W||R.sh!==H){R.sw=W;R.sh=H;R.setSize(W,H,false)}cam.aspect=W/H;cam.updateProjectionMatrix();
  /* gemerkte Ansicht wiederherstellen; neu ausrichten nur, wenn sich das Format wirklich ändert (nicht bei der Adressleiste) */
  const a=cur===main&&main.alt;if(a&&gleich(a)){tw=null;cam.position.copy(a.p);ctl.target.copy(a.q);ctl.minDistance=1.5;ctl.maxDistance=a.x;cam.updateMatrixWorld();cur.f={w:W,h:H}}
  else if(cur&&cur.fit&&!(cur.f&&gleich(cur.f))){cur.nah=null;cur.fit(0);cur.f={w:W,h:H}}inv()}
 const gleich=a=>a.w===W&&Math.abs(a.h-H)<H*.2;
-function mount(h){host=h;h.append(R.domElement);size()}
+function mount(h){host=h;h.append(R.domElement);size();const s=h.querySelector('.std');if(s)requestAnimationFrame(()=>requestAnimationFrame(()=>{if(host!==h)return;s.remove();s.width=0}))}
+/* Standbild: Es gibt nur eine 3D-Fläche. Verlässt sie einen Platz, bleibt dort das letzte Bild stehen, solange die Ebenen sich bewegen. */
+function stand(){if(!host||!cur||!W||!H||host.querySelector('.std'))return;R.render(cur.s,cam);const q=R.domElement,c=document.createElement('canvas');c.className='std';c.width=q.width;c.height=q.height;c.getContext('2d').drawImage(q,0,0);host.append(c)}
 /* Abstand, bei dem die Box in den freien Bereich (oben/unten frei) passt */
 function fitCam(box,dir,pad){const c=box.getCenter(new T.Vector3()),v=[];for(let i=0;i<8;i++)v.push(new T.Vector3(i&1?box.max.x:box.min.x,i&2?box.max.y:box.min.y,i&4?box.max.z:box.min.z));
  const d=new T.Vector3(...dir).normalize(),o=new T.PerspectiveCamera(cam.fov,cam.aspect,.02,200),q=new T.Vector3();let a=.05,b=80;const ux=1-pad.x,ut=1-pad.t*2,ub=1-pad.b*2;
@@ -106,19 +115,21 @@ function updPins(){if(!vbox)return;const inn=view==='i';const l=[];
 const lsv=document.createElementNS('http://www.w3.org/2000/svg','svg'),lines=document.createElementNS('http://www.w3.org/2000/svg','path');lsv.id='wln';lsv.append(lines);$('#wpins').prepend(lsv);
 const vc=new T.Vector3();
 const main={s:S1,upd:updPins,fit(d){if(!van)return;const[p,c]=fitCam(vbox,W>H||view==='d'?DIR[view]:[DIR[view][0]*1.35,DIR[view][1]*1.15,DIR[view][2]],{x:.05,t:(W>900?70:66)/H,b:(W>900?96:150)/H});ctl.minDistance=1.5;ctl.maxDistance=p.distanceTo(c)*1.5;fly(p,c,d)}};
-function setV(v,d){view=v;main.alt=null;if(!van)return;for(const n of['G_wall','G_wall_klar']){const o=van.getObjectByName(n);if(o)o.visible=v!=='i'}rw.visible=v!=='i';main.fit(d)}
+function setV(v,d){view=v;main.alt=null;if(!van)return;for(const n of['G_wall','G_wall_klar']){const o=van.getObjectByName(n);if(o)o.visible=v!=='i'}rw.visible=v!=='i';
+ /* Ist gerade ein Bauteil offen, gehört ihm die Kamera: dann erst beim Zurückkehren ausrichten */
+ if(cur===main)main.fit(d);else main.f=null}
 /* Rückwand hinter dem Fahrerhaus, damit man von außen nicht durch den Spalt nach innen sieht */
 const rw=new T.Mesh(new T.PlaneGeometry(2.24,2.2),new T.MeshBasicMaterial({color:0x0c0d0f,side:T.DoubleSide}));rw.rotation.y=Math.PI/2;rw.position.set(5.2,1.58,0);
-load('womo').then(s=>{van=s;S1.add(s);s.updateMatrixWorld(true);S1.add(rw);
+$('#wgl').classList.add('neu');load('womo').then(async s=>{S1.add(s);await R.compileAsync(S1,cam).catch(()=>{});van=s;$('#wgl').classList.remove('neu');s.updateMatrixWorld(true);S1.add(rw);
  vbox=new T.Box3(new T.Vector3(0,0,-1.2),new T.Vector3(7.45,2.85,1.2));$('#wload').hidden=true;setV(view,0)
 }).catch(()=>{$('#wload').innerHTML='Das Modell konnte nicht geladen werden.<br>Alle Anleitungen findest du unter „Alle Bauteile“.'});
 
 /* ---------- Bauteil ---------- */
 const S2=scene(envT);let det=null,seq=0;
 const DD={dusche:[-1.1,.35,.75],heizung:[-.35,.45,1.2],markise:[-.55,.3,1.2],reifen:[.7,.3,1],solar:[.3,.9,1],hubbett:[.4,.4,1.2],toilette:[.75,.55,1.1],kuehlschrank:[-.25,.2,1.2]};
-const merk=()=>{if(cur===main&&van&&host)main.alt={p:(tw?tw.p1:cam.position).clone(),q:(tw?tw.q1:ctl.target).clone(),x:ctl.maxDistance,w:W,h:H}};
+const merk=()=>{if(cur!==main||!van||!host)return;stand();main.alt={p:(tw?tw.p1:cam.position).clone(),q:(tw?tw.q1:ctl.target).clone(),x:ctl.maxDistance,w:W,h:H}};
 function detail(t,el){merk();const n=++seq;mount($('#dcv',el));if(det)S2.remove(det);det=null;cur=null;R.clear();const ps=$('#dpts',el);
- load(t.id).then(m=>{if(n!==seq)return;det=m;S2.add(m);m.updateMatrixWorld(true);$('.load',el).hidden=true;
+ $('#dcv',el).classList.add('neu');load(t.id).then(m=>{if(n!==seq)return;$('#dcv',el).classList.remove('neu');det=m;S2.add(m);m.updateMatrixWorld(true);$('.load',el).hidden=true;
   const box=new T.Box3();m.traverse(o=>{if(o.isMesh&&o.name!=='boden')box.expandByObject(o)});const dir=DD[t.id]||[.35,.42,1.2],pt=t.pkt.map((p,i)=>{const b=document.createElement('button');b.className='pt';b.innerHTML=`<i>${i+1}</i>`;b.setAttribute('aria-label',`Punkt ${i+1}: ${p[0]}`);b.onclick=()=>el.pick(i);ps.append(b);return{b,p:P(p.slice(1))}});
   const sv=document.createElementNS('http://www.w3.org/2000/svg','svg');sv.setAttribute('class','pln');sv.innerHTML=pt.map(()=>'<path/><circle r="3.2"/>').join('');ps.prepend(sv);
   cur={s:S2,box,pt,dir,nah:null,upd(){rand(pt,sv)},
@@ -149,8 +160,10 @@ function focus(k){if(!cur||!cur.pt)return;
  fly(p.clone().addScaledVector(v,d),p.clone(),700)}
 const ray=new T.Raycaster();
 window.W3={view:v=>setV(v,900),size,detail,focus,
- end(){seq++;if(det)S2.remove(det);det=null;cur=null;host=null},
- main(on){if($('#det'))return;if(on){cur=main;mount($('#wgl'));}else{merk();cur=null;host=null}}};
+ end(an){seq++;if(an)stand();if(det)S2.remove(det);det=null;cur=null;host=null},
+ main(on){if($('#det:not([data-zu])'))return;if(on){cur=main;mount($('#wgl'));}else{merk();cur=null;host=null}}};
+/* Wer das Modell während einer Kamerafahrt anfasst, übernimmt sofort */
+let gx=null;R.domElement.addEventListener('pointerdown',e=>gx=[e.clientX,e.clientY]);R.domElement.addEventListener('pointermove',e=>{if(tw&&gx&&e.buttons&&Math.hypot(e.clientX-gx[0],e.clientY-gx[1])>4)tw=null});R.domElement.addEventListener('wheel',()=>tw=null,{passive:true});
 /* iPhones verwerfen das 3D-Bild manchmal im Hintergrund: danach Licht neu berechnen und zeichnen */
 R.domElement.addEventListener('webglcontextrestored',()=>{S2.environment=studio(0);S1.environment=studio(1);inv()});
 W3.main(tab==='Womo');if(W3q){W3q();W3q=null}

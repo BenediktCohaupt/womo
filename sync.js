@@ -46,7 +46,7 @@ const Sync=(()=>{
   if(offen().length)throw new Error('zu viele gleichzeitige Änderungen')}
  const nach=fn=>kette=kette.then(async()=>{if(!an())return;try{await fn();ui('ok','Abgeglichen')}catch(e){ui('err','Nicht abgeglichen: '+e.message)}});
  return{
-  an,flach,tief,stand:()=>zust,cfg:()=>({user:C.user,repo:C.repo}),
+  an,flach,tief,wartet:()=>an()&&(zust.cls==='busy'||offen().length>0),stand:()=>zust,cfg:()=>({user:C.user,repo:C.repo}),
   melde(){if(!an()||!offen().length)return;ui('busy','Wird gleich abgeglichen');clearTimeout(timer);timer=setTimeout(()=>nach(()=>sha?schreib():lies().then(d=>{if(d)misch(d);return schreib()})),1500)},
   hole(neu){if(!an())return;ui('busy','Wird abgeglichen');return nach(async()=>{if(neu)await zweig();sha=null;const d=await lies();if(d)misch(d);await schreib()})},
   verbinde(user,repo,tok){tok=tok||C.tok;if(!okUser(user))return'Prüfe den Benutzernamen.';if(!okRepo(repo))return'Prüfe den Namen des Repositorys.';if(!okTok(tok))return'Der Schlüssel beginnt mit github_pat_.';

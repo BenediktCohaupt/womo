@@ -44,7 +44,7 @@ const uid=()=>'e'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 
 /* ---------- Toast ---------- */
 let tt;function toast(m){toastAct(m)}
-function toastAct(m,b,fn){const t=$('#toast');t.innerHTML=`<span>${esc(m)}</span>${b?`<button>${esc(b)}</button>`:''}`;if(b)$('button',t).onclick=()=>{t.classList.remove('on');fn()};t.classList.add('on');t.onclick=()=>t.classList.remove('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),b?7000:3200)}
+function toastAct(m,b,fn){const t=$('#toast');t.innerHTML=`<span>${esc(m)}</span>${b?`<button>${esc(b)}</button>`:''}`;if(b)$('button',t).onclick=()=>{t.classList.remove('on');fn()};const zu=()=>{t.classList.remove('on');document.body.classList.remove('tst')};t.classList.add('on');document.body.classList.add('tst');t.onclick=zu;clearTimeout(tt);tt=setTimeout(zu,b?7000:3200)}
 /* nimmt nur die eigene Änderung zurück: Was inzwischen von einem anderen Gerät kam, bleibt */
 function undo(m,fn){const v=Sync.flach(S);fn();S=cleanS(S);const n=Sync.flach(S);save();draw();toastAct(m,'Rückgängig',()=>{const f=Sync.flach(S),cl=S.cl;for(const k of Object.keys({...v,...n}))if(v[k]!==n[k])v[k]===undefined?delete f[k]:f[k]=v[k];S=cleanS(Sync.tief(f));S.cl=cl;save();draw()})}
 function hold(b,fn){let t;const up=()=>{clearTimeout(t);b.classList.remove('down')};
@@ -52,31 +52,72 @@ function hold(b,fn){let t;const up=()=>{clearTimeout(t);b.classList.remove('down
  ['pointerup','pointerleave','pointercancel'].forEach(e=>b.addEventListener(e,up));
  b.addEventListener('click',e=>{if(e.detail===0)fn();else toast('Eine Sekunde gedrückt halten')})}
 
+/* ---------- Bewegung: Feder ohne Nachschwingen, jederzeit greifbar ----------
+   Die Kurve wird vorab berechnet und läuft im Browser selbst, damit sie auch beim Laden der Modelle nicht ruckelt. */
+const ruhig=matchMedia('(prefers-reduced-motion:reduce)');
+const setP=(el,a,p)=>{el.style.transform=p?`translate${a}(${p.toFixed(1)}px)`:''};
+function halt(el){const f=el.fd;if(!f)return null;el.fd=null;const t=(f.a.currentTime||0)/1000,p=f.f(t),v=(f.f(t+.001)-p)*1000;f.a.cancel();setP(el,f.x,p);return{p,v}}
+function feder(el,x,von,nach,v,fertig){halt(el);setP(el,x,nach);
+ if(ruhig.matches){const a=el.animate(nach?[{opacity:1},{opacity:0}]:[{opacity:von?0:1},{opacity:1}],{duration:160});a.onfinish=()=>fertig&&fertig();if(nach)setP(el,x,von);return}
+ const w=17,d=von-nach,f=t=>nach+(d+(v+w*d)*t)*Math.exp(-w*t),T=.46,k=[];for(let i=0;i<=30;i++)k.push({transform:`translate${x}(${(i<30?f(T*i/30):nach).toFixed(1)}px)`});
+ const a=el.animate(k,{duration:T*1000});el.fd={a,f,x};a.onfinish=()=>{el.fd=null;fertig&&fertig()}}
+const gummi=(p,m)=>p*m*.55/(m+.55*p),ziel=(p,v)=>p+v/1000*.998/.002;
+/* Ziehen mit einem Finger. o: darf(e) → Daten oder null, richtung(dx,dy) → true/false/undefined, zieh(d), ende(d,v), vorab(dx,dy) sperrt das Scrollen sofort */
+function zug(el,o){let g=null;
+ const zieh=e=>{if(!g)return;const t=e.touches[0],dx=t.clientX-g.x,dy=t.clientY-g.y,weg=Math.hypot(dx,dy);
+  if(!g.an){if(weg>=4&&o.vorab&&o.vorab(dx,dy,g.dat)&&e.cancelable)e.preventDefault();if(weg<10)return;if(!e.cancelable||!o.richtung(dx,dy,g.dat)){g=null;return}g.an=1;g.x=t.clientX;g.y=t.clientY;o.los&&o.los(g.dat)}
+  if(e.cancelable)e.preventDefault();g.d=o.quer?t.clientX-g.x:t.clientY-g.y;g.l.push([e.timeStamp,g.d]);while(g.l.length>2&&e.timeStamp-g.l[0][0]>90)g.l.shift();o.zieh(g.d,g.dat)};
+ const aus=e=>{if(!g)return;const q=g;g=null;if(!q.an)return;const ab=e.type!=='touchend',a=q.l[0],b=q.l.at(-1),v=!ab&&a&&b[0]>a[0]&&e.timeStamp-b[0]<80?(b[1]-a[1])/(b[0]-a[0])*1000:0;o.ende(q.d,v,q.dat,ab)};
+ /* Wird mitten im Ziehen neu gezeichnet, ist das berührte Element abgelöst und meldet nur noch selbst */
+ const lose=fn=>e=>{if(!e.currentTarget.isConnected)fn(e)};
+ el.addEventListener('touchstart',e=>{if(g){const q=g;g=null;q.an&&o.ende(q.d,0,q.dat,true)}if(e.touches.length>1)return;const t=e.touches[0],dat=o.darf(e,t);if(!dat)return;g={x:t.clientX,y:t.clientY,an:dat.greift,d:0,l:[],dat};
+  const z=e.target,m=lose(zieh),a=lose(aus),w=()=>{z.removeEventListener('touchmove',m);for(const k of['touchend','touchcancel']){z.removeEventListener(k,a);z.removeEventListener(k,w)}};z.addEventListener('touchmove',m,{passive:false});for(const k of['touchend','touchcancel']){z.addEventListener(k,a);z.addEventListener(k,w)}},{passive:true});
+ el.addEventListener('touchmove',zieh,{passive:false});el.addEventListener('touchend',aus);el.addEventListener('touchcancel',aus)}
+
 /* ---------- Ebenen und Blätter ---------- */
 const stage=$('#stage'),layers=[];let sheet=null;
+/* Was unter einer Ebene liegt, nimmt keine Tipps an: sonst öffnet ein Doppeltipp alles zweimal */
+function decken(){for(const k in V)V[k].inert=layers.length>0;layers.forEach((L,i)=>L.el.inert=i<layers.length-1)}
+/* Ebenen kommen von rechts und gehen nach rechts; v = Tempo des Fingers */
+function raus(el,v=0){el.inert=true;el.dataset.zu=1;const h=halt(el),p=h?h.p:el.zugP||0;feder(el,'X',p,stage.clientWidth+30,v||(h?h.v:0),()=>el.remove())}
 function openLayer(title,sub,render){
- const el=document.createElement('section');el.className='layer go';stage.append(el);
- const L={el,close:()=>el.remove(),draw(){const y=el.scrollTop;el.innerHTML=`<div class="lh"><button class="ib sq" data-back aria-label="Zurück">${ic('b')}</button><h2>${esc(title)}${sub?`<small>${esc(sub)}</small>`:''}</h2></div><div class="in" style="max-width:760px;margin:0 auto"></div>`;render($('.in',el),L);el.scrollTop=y}};
- layers.push(L);L.draw();return L}
+ const el=document.createElement('section');el.className='layer';stage.append(el);
+ const L={el,close:(an,v)=>an?raus(el,v):el.remove(),draw(){const y=el.scrollTop;el.innerHTML=`<div class="lh"><button class="ib sq" data-back aria-label="Zurück">${ic('b')}</button><h2>${esc(title)}${sub?`<small>${esc(sub)}</small>`:''}</h2></div><div class="in" style="max-width:760px;margin:0 auto"></div>`;render($('.in',el),L);el.scrollTop=y}};
+ layers.push(L);decken();L.draw();feder(el,'X',stage.clientWidth,0,0);return L}
 function openSheet(title,html,init){
  const vor=document.activeElement;closeSheet(true);$$('.sh').forEach(x=>x.remove());const el=document.createElement('div');el.className='sh';el.vor=vor;
  el.innerHTML=`<div class="pn" tabindex="-1" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="hd"><h2>${esc(title)}</h2><button class="ib sq xb" data-x aria-label="Schließen">${ic('x')}</button></div>${html}</div>`;
- el.addEventListener('click',e=>{if(e.target===el||e.target.closest('[data-x]'))closeSheet()});
- document.body.append(el);sheet=el;el.offsetWidth;el.classList.add('on');GRUND.forEach(x=>x.inert=true);$('.pn',el).focus({preventScroll:true});init&&init(el);return el}
+ el.addEventListener('click',e=>{if(e.target.closest('[data-x]'))closeSheet();else if(e.target===el&&performance.now()-auf>300&&!offenes())closeSheet()});
+ /* Blätter mit Speichern-Knopf: Getipptes geht nur über × verloren, nie durch eine Geste */
+ const auf=performance.now(),roh=e=>{if($('#eK,#epO,#bO,#ghGo',el)&&(e.type==='input'||e.target.closest('#eS')))el.roh=1};el.addEventListener('input',roh);el.addEventListener('click',roh);
+ document.body.append(el);sheet=el;const pn=$('.pn',el),w0=innerHeight-pn.getBoundingClientRect().top+8;el.weit=w0;feder(pn,'Y',w0,0,0);el.classList.add('on');GRUND.forEach(x=>x.inert=true);pn.focus({preventScroll:true});
+ /* nach unten ziehen schließt; auch mitten in der Bewegung greifbar */
+ const zeig=y=>{if(sheet!==el)return;el.zugP=y<0?-gummi(-y,300):y;setP(pn,'Y',el.zugP);el.classList.add('zieht');el.style.setProperty('--o',Math.max(0,1-Math.max(0,y)/pn.offsetHeight*.8))};
+ zug(pn,{darf:e=>{if(e.target.closest('textarea'))return null;const kopf=!!e.target.closest('.hd'),lauf=!e.target.closest('button')&&halt(pn);el.zugP=lauf?lauf.p:0;return{kopf,greift:lauf?1:0,p0:lauf?lauf.p:0,oben:kopf||pn.scrollTop<=0}},
+  vorab:(dx,dy,d)=>d.kopf||d.oben&&dy>0,richtung:(dx,dy,d)=>Math.abs(dy)>Math.abs(dx)&&(d.kopf||d.oben&&dy>0),zieh:(y,d)=>zeig(d.p0+y),
+  ende:(y,v,d,ab)=>{if(sheet!==el)return;const p=el.zugP||0;if(!ab&&y>0&&ziel(p,v)>Math.min(240,pn.offsetHeight/2)&&v>-50&&!offenes()){closeSheet(false,v)}else{el.classList.remove('zieht');el.style.removeProperty('--o');el.zugP=0;feder(pn,'Y',p,0,v)}}});
+ init&&init(el);return el}
+const offenes=()=>{if(!sheet||!sheet.roh)return false;toast('Noch nicht gespeichert. Speichern oder mit × verwerfen.');return true};
 const GRUND=[$('header.top'),stage,$('#nav')];
-function closeSheet(now){const e=sheet;if(!e)return;sheet=null;e.classList.remove('on');e.inert=true;e.addEventListener('click',x=>x.stopImmediatePropagation(),true);GRUND.forEach(x=>x.inert=false);if(e.vor&&e.vor.isConnected)e.vor.focus({preventScroll:true});now?e.remove():setTimeout(()=>e.remove(),240)}
-function goBack(){if(sheet){closeSheet();return true}const N=layers.at(-1);if(N&&N.nah&&N.nah())return true;const L=layers.pop();if(L){L.close();layers.length?layers.at(-1).draw&&layers.at(-1).draw():draw();return true}return false}
-function closeAll(){closeSheet(true);while(layers.length)layers.pop().close()}
+function closeSheet(now,v=0){const e=sheet;if(!e)return;sheet=null;e.inert=true;e.addEventListener('click',x=>x.stopImmediatePropagation(),true);GRUND.forEach(x=>x.inert=false);if(e.vor&&e.vor.isConnected)e.vor.focus({preventScroll:true});if(now){e.remove();return}
+ const pn=$('.pn',e),h=halt(pn);e.classList.remove('zieht');e.offsetWidth;e.style.removeProperty('--o');e.classList.remove('on');feder(pn,'Y',h?h.p:e.zugP||0,e.weit,v||(h?h.v:0),()=>e.remove())}
+function goBack(v){if(sheet){offenes()||closeSheet();return true}const N=layers.at(-1);if(N&&N.nah&&N.nah())return true;const L=layers.pop();if(L){decken();layers.length?layers.at(-1).draw&&layers.at(-1).draw():draw();L.close(1,v);return true}return false}
+function closeAll(){closeSheet(true);while(layers.length)layers.pop().close();decken()}
 document.addEventListener('click',e=>{if(e.target.closest('[data-back]'))goBack()});
 addEventListener('keydown',e=>{if(e.key==='Escape')goBack()});
-let sx=null,sy=0;
-addEventListener('touchstart',e=>{const t=e.touches[0];sx=e.touches.length===1&&t.clientX<22?t.clientX:null;sy=t.clientY},{passive:true});
-addEventListener('touchend',e=>{if(sx===null)return;const t=e.changedTouches[0];if(t.clientX-sx>80&&Math.abs(t.clientY-sy)<70)goBack();sx=null},{passive:true});
+/* Vom linken Rand wischen: Die Ebene folgt dem Finger und gibt den Blick auf das Darunter frei */
+const RAND=22;
+addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&e.clientX<RAND&&layers.length&&e.target.tagName==='CANVAS')e.stopPropagation()},true);
+zug(document,{quer:1,darf:(e,t)=>{if(t.clientX>=RAND||!sheet&&!layers.length)return null;const L=layers.at(-1);if(sheet)return{};const h=halt(L.el);L.el.zugP=h?h.p:0;return{L,greift:h?1:0,p0:h?h.p:0,nah:L.istNah&&L.istNah()}},
+ richtung:(dx,dy)=>dx>0&&dx>Math.abs(dy),
+ zieh:(x,d)=>{if(!d.L||layers.at(-1)!==d.L)return;const p=d.p0+x;d.L.el.zugP=p<0?0:d.nah?gummi(p,120):p;setP(d.L.el,'X',d.L.el.zugP)},
+ ende:(x,v,d,ab)=>{const W=stage.clientWidth,ja=!ab&&x>0&&v>-50&&ziel((d.p0||0)+x,v)>W/2;if(!d.L){if(ja)goBack();return}if(layers.at(-1)!==d.L)return;const el=d.L.el,p=el.zugP||0;if(ja){if(d.nah){goBack();feder(el,'X',p,0,0);el.zugP=0}else goBack(v)}else{el.zugP=0;feder(el,'X',p,0,v)}}});
 
 /* ---------- Tabs ---------- */
 let tab='Womo';const V={Abf:vAbf,Rou:vRou,Womo:vWomo,Pla:vPla,Opt:vOpt};
-function glide(){const b=$(`.tb[data-t=${tab}]`),i=$('#tbi'),n=$('#nav');i.style.opacity=tab==='Womo'?0:1;i.style.setProperty('--l',b.offsetLeft+2+'px');i.style.setProperty('--r',n.clientWidth-b.offsetLeft-b.offsetWidth+2+'px')}
-function go(t){const same=t===tab;closeAll();tab=t;for(const k in V)V[k].hidden=k!==t;$$('.tb').forEach(b=>b.dataset.t===t?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));if(same)V[t].scrollTop=0;draw();glide();window.W3&&W3.main(t==='Womo')}
+function glide(){const i=$('#tbi');i.style.opacity=tab==='Womo'?0:1;i.style.setProperty('--i',Object.keys(V).indexOf(tab))}
+/* erneut auf den aktiven Tab: eine Stufe zurück, sonst nach oben */
+function go(t){const same=t===tab;if(same&&(sheet||layers.length)){goBack();return}closeAll();tab=t;for(const k in V)V[k].hidden=k!==t;$$('.tb').forEach(b=>b.dataset.t===t?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));if(same)V[t].scrollTop=0;draw();glide();window.W3&&W3.main(t==='Womo')}
 $('#nav').addEventListener('click',e=>{const b=e.target.closest('.tb');if(b)go(b.dataset.t)});
 const DR={Abf:()=>dAbf(),Rou:()=>dRou(),Womo:()=>dWomo(),Pla:()=>dPla(),Opt:()=>dOpt()};
 function draw(){DR[tab]();head();layers.length&&layers.at(-1).draw&&layers.at(-1).draw()}
@@ -92,7 +133,7 @@ function tage(d){const h=new Date();h.setHours(0,0,0,0);return Math.round((new D
 const inT=n=>n<0?`${-n} Tage drüber`:n===0?'heute':n===1?'morgen':n<60?`in ${n} Tagen`:`in ${Math.round(n/30.4)} Monaten`;
 function maut(){let s=0;for(const c of S.reise.l)s+=(S.reise.km[c]||0)*LAND[c].r/100;return s}
 function head(){
- const[a,b]=stand(S.cl);$('#pbN').textContent=CHECK[S.cl].n;$('#pbT').textContent=`${a} von ${b}`;$('#pbP').textContent=(b?Math.round(100*a/b):0)+' %';$('#pbI').style.width=(b?100*a/b:0)+'%';$('.pbx').classList.toggle('full',a===b&&b>0);
+ const[a,b]=stand(S.cl);$('#pbN').textContent=CHECK[S.cl].n;$('#pbT').textContent=`${a} von ${b}`;$('#pbP').textContent=(b?Math.round(100*a/b):0)+' %';$('#pbI').style.setProperty('--p',(b?100*a/b:0)+'%');$('.pbx').classList.toggle('full',a===b&&b>0);
  const r=rest(),g=$('#tGewV');$('#tGew small').textContent=r===null?'Gesamtgewicht':r<0?'Überladen um':'Zuladung frei';g.textContent=nf.format(r===null?S.fz.zgg:Math.abs(r))+' kg';g.className='num '+(r===null?'':r<0?'bad':'good');
  const f=Object.entries(S.frist).map(([k,d])=>[FRIST.find(x=>x[0]===k),tage(d)]).sort((x,y)=>x[1]-y[1])[0];
  $('#tFriK').textContent=f?({hu:'HU',gasp:'Gasprüfung',schl:'Gasschlauch',dicht:'Dichtigkeit',rei:'Reifen',serv:'Service'})[f[0][0]]:'Nächste Frist';const e=$('#tFriV');e.textContent=f?inT(f[1]):'Eintragen';e.className=f&&f[1]<30?'bad':'';
@@ -113,10 +154,10 @@ function dAbf(){
  <div class="btns"><button class="ib" id="abN">${ic('p')}Eigener Punkt</button><button class="ib" id="abR">Neu beginnen</button></div>
  ${Object.keys(S.aus).length?`<button class="ib w" id="abA" style="margin-top:8px">Ausgeblendete zeigen (${Object.keys(S.aus).length})</button>`:''}</div>`;
  onSeg(vAbf,s=>{S.cl=s;save();dAbf();vAbf.scrollTop=0});
- $$('[data-h]',vAbf).forEach(x=>x.onclick=()=>{const k=x.dataset.h;S.hak[l][k]?delete S.hak[l][k]:S.hak[l][k]=1;save();const y=vAbf.scrollTop;dAbf();vAbf.scrollTop=y;$(`[data-h="${k}"]`,vAbf).focus({preventScroll:true})});
+ $$('[data-h]',vAbf).forEach(x=>x.onclick=()=>{const k=x.dataset.h;S.hak[l][k]?delete S.hak[l][k]:S.hak[l][k]=1;save();const y=vAbf.scrollTop;dAbf();vAbf.scrollTop=y;const n=$(`[data-h="${k}"]`,vAbf);n.focus({preventScroll:true});if(S.hak[l][k])n.parentNode.classList.add('neu')});
  $$('[data-i]',vAbf).forEach(x=>x.onclick=()=>{const it=g.flatMap(q=>q[1]).find(q=>q[0]===x.dataset.i);it[3]?openDet(it[3]):shPunkt(it)});
  $('#abR').onclick=()=>undo('Liste zurückgesetzt',()=>{S.hak[l]={}});
- $('#abN').onclick=()=>openSheet('Eigener Punkt',`<label class="f" for="epT">Was willst du prüfen?</label><input id="epT" maxlength="120" autocomplete="off" placeholder="z. B. Hundenapf ausgeleert"><p class="hint" style="margin-top:8px">Kommt auf die Liste „${CHECK[l].n}“.</p><button class="ib acc w" id="epO" style="margin-top:12px">Hinzufügen</button>`,r=>{const f=()=>{const t=$('#epT').value.trim();if(!t){$('#epT').focus();return}S.eig[uid()]={l,t};save();closeSheet();dAbf()};$('#epO').onclick=f;$('#epT').onkeydown=e=>{if(e.key==='Enter')f()};$('#epT').focus()});
+ $('#abN').onclick=()=>openSheet('Eigener Punkt',`<label class="f" for="epT">Was willst du prüfen?</label><input id="epT" maxlength="120" autocomplete="off" placeholder="z. B. Hundenapf ausgeleert"><p class="hint" style="margin-top:8px">Kommt auf die Liste „${CHECK[l].n}“.</p><button class="ib acc w" id="epO" style="margin-top:12px">Hinzufügen</button>`,r=>{const f=()=>{const t=$('#epT').value.trim();if(!t){$('#epT').focus();return}S.eig[uid()]={l,t};save();closeSheet();dAbf()};$('#epO').onclick=f;$('#epT').onkeydown=e=>{if(e.key==='Enter')f()};$('#epT').focus({preventScroll:true})});
  const A=$('#abA');if(A)A.onclick=()=>undo('Wieder sichtbar',()=>{S.aus={}})}
 function shPunkt(it){openSheet(it[1],`${it[2]?`<p class="hint" style="font-size:15px;color:var(--ink)">${esc(it[2])}</p>`:''}<button class="ib red w hold" id="phX" style="margin-top:14px"><span>${it[5]?'Halten zum Löschen':'Halten zum Ausblenden'}</span></button>${it[5]?'':'<p class="hint" style="margin-top:8px">Ausblenden, wenn der Punkt bei deinem Fahrzeug nicht zutrifft.</p>'}`,()=>hold($('#phX'),()=>{closeSheet();undo(it[5]?'Punkt gelöscht':'Punkt ausgeblendet',()=>{it[5]?delete S.eig[it[0]]:S.aus[it[0]]=1})}))}
 
@@ -192,7 +233,7 @@ function shOrt(t,fn){openSheet(t,`<label class="f" for="oQ">Stadt suchen oder Ko
   if(k){const p=cleanPt([q,+k[1].replace(',','.'),+k[2].replace(',','.')]);a=p?[p]:[]}else a=ORT.filter(o=>normS(o[0]).includes(normS(q))).sort((x,y)=>normS(y[0]).startsWith(normS(q))-normS(x[0]).startsWith(normS(q))).slice(0,q?8:0);
   $('#oL').hidden=!q;$('#oL').innerHTML=a.map((o,i)=>`<button class="li" data-o="${i}"><span class="t"><b>${esc(o[0])}</b></span>${ic('p')}</button>`).join('')||'<div class="empty"><b>Nicht in der Liste</b>Nimm die nächste größere Stadt oder gib Koordinaten ein, zum Beispiel 45.44, 10.99.</div>';
   $$('[data-o]',$('#oL')).forEach(b=>b.onclick=()=>{closeSheet();fn([...a[+b.dataset.o]])})};
- $('#oQ').oninput=l;l();$('#oQ').focus()})}
+ $('#oQ').oninput=l;l();$('#oQ').focus({preventScroll:true})})}
 
 /* ---------- Land ---------- */
 function openLand(c){const x=LAND[c];openLayer(x.n,'Regeln für dein Wohnmobil mit 4,1 t',r=>{
@@ -223,7 +264,7 @@ const landRow=([c,x])=>{const n=alle().filter(p=>p.l===c).length;return`<button 
 function shPlatz(p){const f=S.fav[p.k];openSheet(p.n,`<div class="box">${[['Land',LAND[p.l].n],p.o&&['Ort',p.o],p.q&&['Quelle',p.q],p.st&&['Bewertung',sterne(p.st)]].filter(Boolean).map(k=>`<div class="kv"><span>${k[0]}</span><b>${esc(k[1])}</b></div>`).join('')}</div>
  ${p.no?`<p class="hint sel" style="margin-top:10px;color:var(--ink);white-space:pre-wrap">${esc(p.no)}</p>`:''}
  ${f?`<label class="f" for="pN">Deine Notiz</label><textarea id="pN" maxlength="500" placeholder="Platznummer, Preis, Zufahrt">${esc(f.no||'')}</textarea>`:''}
- <p class="hint" style="margin-top:10px">Vor der Anfahrt klären: bis 4,1 t erlaubt, Länge 7,45 m.</p>
+ <p class="hint" style="margin-top:10px">Vor der Anfahrt klären: bis 4,1 t erlaubt, Länge 7,45&nbsp;m.</p>
  <div class="btns">${ext('https://www.google.com/maps/search/'+encodeURIComponent([p.n,p.o,LAND[p.l].n].filter(Boolean).join(' ')),ic('m')+'Karte','ib acc')}<button class="ib" id="pF">${p.own?'Bearbeiten':f?'Nicht mehr merken':ic('h')+'Merken'}</button></div>`,()=>{
  $('#pF').onclick=()=>{if(p.own)return shPlEdit(p.k);closeSheet();if(f)undo('Aus der Liste entfernt',()=>delete S.fav[p.k]);else{S.fav[p.k]={};save();draw();toast('Gemerkt unter „Meine Plätze“')}};
  const n=$('#pN');if(n)n.oninput=()=>{S.fav[p.k]={no:n.value.slice(0,500)};save()}})}
@@ -243,17 +284,19 @@ $('#wlist').onclick=()=>openSheet('Alle Bauteile',`<input id="tS" type="search" 
  const on=()=>$$('[data-t]',r).forEach(b=>b.onclick=()=>{closeSheet();openDet(b.dataset.t,null,b.dataset.m)});on();
  $('#tS').oninput=e=>{const q=normS(e.target.value.trim());if(!q)$('#tL').innerHTML=teilListe();else{const h=[];for(const t of TEILE){if(normS(t.n+' '+t.k).includes(q))h.push([t,t.k,'bed']);t.bed.forEach(b=>{if(normS(b[0]+b[1].map(s=>s[0]).join()).includes(q))h.push([t,b[0],'bed'])});t.st.forEach(s=>{if(normS(s.join()).includes(q))h.push([t,s[0],'st'])})}$('#tL').innerHTML=`<div class="box" style="margin-top:10px">${h.slice(0,20).map(x=>`<button class="li" data-t="${x[0].id}" data-m="${x[2]}"><span class="t"><b>${esc(x[0].n)}</b><small>${esc(x[1])}</small></span>${ic('r')}</button>`).join('')||'<div class="empty"><b>Nichts gefunden</b>Versuche ein kürzeres Wort.</div>'}</div>`}on()}});
 
-function openDet(id,from,mode){
- const old=layers.at(-1);if(old&&old.det)layers.pop().close();
+const kurz=t=>`<h2>${esc(t.n)}</h2><p class="hint" style="margin:2px 0 12px">${esc(t.k)}</p>${warn(t.warn)}`;
+/* seite: beim Blättern [Richtung, Stelle, Tempo], der neue Text schließt an den Finger an */
+function openDet(id,from,mode,seite){
+ const old=layers.at(-1);let alt=null;if(old&&old.det){if(seite){alt=$('#dtx .in',old.el);alt.style.top=-$('#dtx',old.el).scrollTop+16+'px'}layers.pop().close()}
  const t=teil(id),i=TEILE.indexOf(t);let m=mode||'bed',cur=null,step=null;
  const el=document.createElement('section');el.className='layer';el.id='det';
  el.innerHTML=`<div id="dgl"><div class="load">Modell wird geladen …</div><div class="gl" id="dcv"></div><div id="dpts"></div><button class="ib sq" id="dbk" data-back aria-label="Zurück">${ic('b')}</button><div id="dnav"><button class="ib sq" data-n="-1" aria-label="Voriges Bauteil">${ic('l')}</button><button class="ib sq" data-n="1" aria-label="Nächstes Bauteil">${ic('r')}</button></div><div id="dcap"></div></div><div id="dtx"><div class="in"></div></div>`;
  stage.append(el);
- if(from&&!matchMedia('(prefers-reduced-motion:reduce)').matches)el.animate([{clipPath:`circle(20px at ${from[0]}px ${from[1]}px)`},{clipPath:`circle(150% at ${from[0]}px ${from[1]}px)`}],{duration:380,easing:'cubic-bezier(.3,.7,.2,1)'});
- else if(!old)el.classList.add('go');
+ if(from&&!matchMedia('(prefers-reduced-motion:reduce)').matches)el.animate([{clipPath:`circle(20px at ${from[0]}px ${from[1]}px)`},{clipPath:`circle(150% at ${from[0]}px ${from[1]}px)`}],{duration:360,easing:'cubic-bezier(.2,.8,.2,1)'});
+ else if(!(old&&old.det))feder(el,'X',stage.clientWidth,0,0);
  const cap=()=>{$('#dcap',el).innerHTML=cur===null?'':`<span>${cur+1} · ${esc(t.pkt[cur][0])}</span><button class="ib" id="dall">Ganze Ansicht</button>`;const A=$('#dall',el);if(A)A.onclick=()=>pick(null);$$('.pt',el).forEach((b,k)=>b.classList.toggle('on',k===cur))};
  const pick=(k,st)=>{if(!st&&k===cur)k=null;cur=k;if(k===null&&step&&!st){step=null;$$('.st',el).forEach(q=>q.classList.remove('on'))}cap();window.W3&&W3.focus(k)};
- const tx=()=>{const r=$('#dtx .in',el);r.innerHTML=`<h2>${esc(t.n)}</h2><p class="hint" style="margin:2px 0 12px">${esc(t.k)}</p>${warn(t.warn)}<div style="margin-top:12px">${seg([['bed','Bedienen'],['st','Störung'],['pf','Pflege']],m)}</div>
+ const tx=()=>{const r=$('#dtx .in',el);r.innerHTML=`${kurz(t)}<div style="margin-top:12px">${seg([['bed','Bedienen'],['st','Störung'],['pf','Pflege']],m)}</div>
   ${m==='bed'?t.bed.map((b,g)=>`<h3 class="g">${esc(b[0])}</h3><div class="box">${b[1].map((s,k)=>`<button class="st${step===g+'_'+k?' on':''}" data-st="${g}_${k}"><i>${k+1}</i><span>${esc(s[0])}${s[1]!==null?`<br><em>Punkt ${s[1]+1}: ${esc(t.pkt[s[1]][0])}</em>`:''}</span></button>`).join('')}</div>`).join('')
    :m==='st'?t.st.map((s,k)=>`<details${k?'':' open'}><summary>${esc(s[0])}</summary><div style="line-height:1.5">${esc(s[1])}</div></details>`).join('')
    :`<div class="box pad" style="margin-top:12px"><ul class="bul">${t.pf.map(p=>`<li>${esc(p)}</li>`).join('')}</ul></div>`}
@@ -261,9 +304,17 @@ function openDet(id,from,mode){
   <p class="hint" style="margin-top:12px">Das Modell zeigt den üblichen Aufbau. Dein Gerät kann anders aussehen, im Zweifel gilt die Anleitung des Herstellers.</p>`;
   onSeg(r,s=>{m=s;tx()});$$('[data-st]',r).forEach(b=>b.onclick=()=>{const[g,k]=b.dataset.st.split('_').map(Number);step=b.dataset.st;$$('.st',r).forEach(q=>q.classList.toggle('on',q===b));const p=t.bed[g][1][k][1];if(p!==cur)pick(p,1)});
   $('#dN',r).oninput=e=>{const v=e.target.value;v?S.notiz[id]=v:delete S.notiz[id];save()}};
- tx();$$('[data-n]',el).forEach(b=>b.onclick=()=>openDet(TEILE[(i+ +b.dataset.n+TEILE.length)%TEILE.length].id));
- layers.push({el,det:1,nah(){if(cur===null)return false;pick(null);return true},close(){window.W3&&W3.end();el.remove();window.W3&&W3.main(tab==='Womo')}});
- el.pick=pick;window.W3?W3.detail(t,el):W3q=()=>W3.detail(t,el)}
+ const nb=n=>TEILE[(i+n+TEILE.length)%TEILE.length],dt=$('#dtx',el),ein=$('.in',dt),blatt=(n,p,v)=>openDet(nb(n).id,null,m,[n,p,v]);
+ tx();$$('[data-n]',el).forEach(b=>b.onclick=()=>blatt(+b.dataset.n,0,0));
+ if(seite){const[n,p,v]=seite,B=dt.clientWidth;feder(ein,'X',p+n*B,0,v);alt.className='peek';alt.inert=true;alt.style.marginTop=0;$$('[id]',alt).forEach(x=>x.removeAttribute('id'));dt.append(alt);feder(alt,'X',p,-n*B,v,()=>alt.remove())}
+ /* Text seitlich wischen: voriges oder nächstes Bauteil */
+ let pk=null,pn=0;const zeig=x=>{const n=x<0?1:-1;if(n!==pn){pk&&pk.remove();pn=n;pk=document.createElement('div');pk.className='peek';pk.inert=true;pk.style.top=dt.scrollTop+16+'px';pk.innerHTML=`<div>${kurz(nb(n))}</div>`;dt.append(pk)}setP(ein,'X',x);setP(pk,'X',x+n*dt.clientWidth)};
+ zug(dt,{quer:1,darf:(e,t)=>t.clientX<RAND||e.target.closest('textarea')?null:{},richtung:(dx,dy)=>Math.abs(dx)>Math.abs(dy)*1.3,los:d=>{const h=halt(ein);d.p0=h?h.p:0;pn=0;$$('.peek',dt).forEach(q=>q.remove())},zieh:(x,d)=>zeig(d.p0+x),
+  ende:(x,v,d,ab)=>{x+=d.p0;if(!x&&!pn){feder(ein,'X',0,0,0);return}const B=dt.clientWidth,z=ziel(x,v),n=x<0?1:-1;if(!ab&&z*x>0&&Math.abs(z)>B/2){blatt(n,x,v);return}const q=pk;pk=null;feder(ein,'X',x,0,v);if(q)feder(q,'X',x+n*B,n*B,v,()=>q.remove())}});
+ layers.push({el,det:1,istNah:()=>cur!==null,nah(){if(cur===null)return false;pick(null);return true},close(an,v){
+  if(an){window.W3&&W3.end(1);if(from&&!el.zugP&&!ruhig.matches){el.inert=true;el.dataset.zu=1;el.animate([{clipPath:`circle(120% at ${from[0]}px ${from[1]}px)`},{clipPath:`circle(0px at ${from[0]}px ${from[1]}px)`}],{duration:280,easing:'cubic-bezier(.2,.8,.2,1)'}).onfinish=()=>el.remove()}else raus(el,v)}
+  else{window.W3&&W3.end();el.remove()}window.W3&&W3.main(tab==='Womo')}});
+ decken();el.pick=pick;window.W3?W3.detail(t,el):W3q=()=>W3.detail(t,el)}
 let W3q=null;
 /* Ersatz, wenn das Gerät kein 3D kann oder die Datei nicht lädt: Anleitungen bleiben nutzbar */
 function kein3D(){const t='Das 3D-Modell läuft auf diesem Gerät gerade nicht.';$('#wload').hidden=false;$('#wload').innerHTML=t+'<br>Alle Anleitungen findest du unter „Alle Bauteile“.';const n=()=>{};
@@ -310,7 +361,14 @@ function shSync(){const c=Sync.cfg();openSheet('Abgleich zwischen Geräten',`<p>
 /* ---------- Start ---------- */
 function fixH(){document.documentElement.style.setProperty('--app-h',(document.documentElement.clientHeight||innerHeight)+'px');glide();window.W3&&W3.size()}
 addEventListener('resize',fixH);addEventListener('orientationchange',()=>setTimeout(fixH,300));
-go('Womo');fixH();
+/* nach einem Wechsel der Fassung auf dem zuletzt offenen Tab weitermachen */
+{let t='';try{t=sessionStorage.getItem('womo.tab');sessionStorage.removeItem('womo.tab')}catch(e){}go(Object.hasOwn(V,t)?t:'Womo')}fixH();
 requestAnimationFrame(()=>setTimeout(()=>{import('./drei.js').catch(kein3D);geo()},60));
 Sync.start();
-if('serviceWorker'in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')navigator.serviceWorker.getRegistration().then(r=>r&&r.update()).catch(()=>{})})}
+if('serviceWorker'in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+ /* Neue Fassung: gleich nach dem Öffnen oder im Hintergrund still übernehmen, sonst fragen. Nie mitten in einer Eingabe. */
+ let berührt=false,neu=!navigator.serviceWorker.controller;addEventListener('pointerdown',()=>berührt=true,{once:true,capture:true});
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{if(neu){neu=false;return}/* bei vollem Speicher liegt Neues nur im Arbeitsspeicher: dann nie neu laden */
+  const frei=()=>lsOk&&!sheet&&!layers.length&&!Sync.wartet(),laden=()=>{try{sessionStorage.setItem('womo.tab',tab)}catch(e){}location.reload()};if(!berührt&&frei()){laden();return}
+  toastAct('Neue Fassung der App ist da','Zeigen',()=>lsOk&&!(sheet&&sheet.roh)?laden():toast(lsOk?'Speichere zuerst deine Eingabe.':'Sichere zuerst deine Einträge unter Optionen.'));document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&frei())laden()})});
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')navigator.serviceWorker.getRegistration().then(r=>r&&r.update()).catch(()=>{})})}
